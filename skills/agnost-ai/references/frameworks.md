@@ -16,6 +16,7 @@ Agnost SDK/MCP wrapper or the narrowest framework recipe that closes the gap.
 - [livekit agents: native OTLP](#livekit-agents-native-otlp)
 - [retell: call_analyzed webhook](#retell-call-analyzed-webhook)
 - [agentphone: agent.call_ended webhook](#agentphone-call-ended-webhook)
+- [bolna: execution webhook](#bolna-execution-webhook)
 - [openai: OpenInference OTLP](#openai-openinference-otlp)
 - [mastra: OTLP](#mastra-otlp)
 - [spectrum-ts: app-level OTel spans](#spectrum-ts-app-level-otel-spans)
@@ -156,6 +157,40 @@ tool or cost data. `agent.call_ended` is delivered once without retry.
 
 The direct Agnost endpoint does not verify `X-Webhook-Signature`; treat its URL
 as sensitive until per-organization signature verification is available.
+
+## bolna: execution webhook
+
+Official Agnost guide: https://docs.agnost.ai/bolna
+
+Bolna does not expose an OTLP export. Set the agent's webhook to the Agnost
+voice endpoint, either in the agent's Extractions tab (Webhook Configuration →
+Webhook URL → Save agent) or through the API:
+
+```bash
+curl -X PATCH "https://api.bolna.ai/v2/agent/<agent-id>" \
+  -H "Authorization: Bearer $BOLNA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"agent_config": {"webhook_url": "https://api.agnost.ai/api/voice/v1/webhooks/bolna?org_id=<org-id-from-dashboard>&agent_name=<url-encoded-name>"}}'
+```
+
+Bolna allows one webhook URL per agent. If it already points at the user's own
+server, do not replace it; forward each delivery's JSON body to the Agnost URL
+unchanged.
+
+Bolna posts the execution on every status change. Agnost captures each call
+from its final status (`completed`, `error`, `stopped`, ...), and only when the
+caller spoke; it acknowledges earlier statuses, pre-call tool webhooks, the
+dashboard "Send test" sample, and greeting-only calls with `204`. LLM failures
+arrive as `completed` with `termination_reason: agent_llm_error`. Keep Trigger
+on statuses on all statuses, or include at least `completed`, `error`, and
+`stopped`.
+
+`user_number` (else the counterparty number, else the execution ID) becomes
+the user ID. Bolna sends no per-turn timestamps or tool calls, so Agnost
+estimates turn timing and records no tool events. `total_cost` is in cents and
+becomes the conversation cost in USD.
+
+Bolna does not sign webhooks; treat the Agnost URL as sensitive.
 
 ## conversation-ts: agnostai
 

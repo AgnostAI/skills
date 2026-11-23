@@ -42,6 +42,9 @@ Inspect existing telemetry before choosing an integration:
   configure the `agent.call_ended` per-agent webhook route in
   `references/frameworks.md`. Webhook-mode agents need their webhook to answer
   callers, so never point that webhook at Agnost.
+- Bolna does not expose an OTLP export. For Bolna agents, configure the
+  per-agent execution webhook route in `references/frameworks.md`; do not poll
+  the executions API as a substitute.
 - Treat automatic OTel detection as a candidate, not proof. Inspect or trigger
   one real interaction and validate the resulting trace with the checklist
   below before declaring that route usable.
@@ -157,6 +160,7 @@ Voice-agent routes:
 - `#livekit-agents-native-otlp`
 - `#retell-call-analyzed-webhook`
 - `#agentphone-call-ended-webhook`
+- `#bolna-execution-webhook`
 
 For `vercel-ai`, read `references/frameworks.md#vercel-ai-otlp` before editing.
 For AI SDK 7, use `@ai-sdk/otel`, register its `OpenTelemetry` integration once,
@@ -188,6 +192,11 @@ For AgentPhone, read `references/frameworks.md#agentphone-call-ended-webhook`.
 Use it only for agents with `voiceMode: "hosted"`. Set the agent's own webhook
 to the direct Agnost URL with the real organization UUID; do not replace a
 webhook that answers live voice turns or SMS.
+
+For Bolna, read `references/frameworks.md#bolna-execution-webhook`. Set the
+agent's `webhook_url` to the direct Agnost URL with the real organization UUID.
+If the agent's webhook already feeds the user's own server, keep it and forward
+each delivery's body to Agnost instead of replacing it.
 
 ## Backfill existing data
 

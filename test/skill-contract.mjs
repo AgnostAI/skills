@@ -96,3 +96,18 @@ test("AgentPhone uses the hosted-agent call_ended webhook instead of OTLP", () =
   assert.match(agentphoneReference, /never point that webhook at Agnost/);
   assert.match(readme, /\| AgentPhone \(hosted voice mode\) \| `agent\.call_ended` per-agent webhook/);
 });
+
+test("Bolna uses the per-agent execution webhook instead of OTLP", () => {
+  const bolnaReference = frameworks.match(
+    /## bolna: execution webhook[\s\S]*?(?=\n## )/,
+  )?.[0];
+
+  assert.ok(bolnaReference, "missing Bolna webhook reference section");
+  assert.match(skill, /Bolna does not expose an OTLP export/);
+  assert.match(skill, /#bolna-execution-webhook/);
+  assert.match(bolnaReference, /\/v2\/agent\/<agent-id>/);
+  assert.match(bolnaReference, /"webhook_url"/);
+  assert.match(bolnaReference, /\/api\/voice\/v1\/webhooks\/bolna\?org_id=/);
+  assert.match(bolnaReference, /do not replace it/);
+  assert.match(readme, /\| Bolna \| Per-agent execution webhook/);
+});
