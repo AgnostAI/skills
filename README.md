@@ -58,6 +58,14 @@ attribute, or metadata gaps. Otherwise use the matching SDK/MCP route below.
 | Mastra | OTel dependency/env plus startup observability config |
 | Spectrum TS | OTel dependency/env plus app-level message-loop span recipe |
 | LangChain | LangSmith/OTLP dependency/env |
+| AG2, Atomic Agents, AWS Strands Agents, Microsoft Agent Framework | Built-in GenAI OTel export to the Agnost collector |
+| smolagents, Haystack, CAMEL-AI, PraisonAI | OpenInference instrumentation plus OTLP |
+| Browser Use | Pydantic AI OTel spans plus a baggage processor for session and user |
+| CopilotKit, Stagehand, Motia, Trigger.dev | Vercel AI SDK telemetry routed to the Agnost collector |
+| Dify | Dify's built-in OpenTelemetry tracing provider |
+| Inngest AgentKit | GenAI spans around `network.run()` and tool handlers |
+| BAML, Letta | Agnost SDK around the real call |
+| n8n | HTTP Request nodes to the Agnost ingest API |
 
 ### Voice agents
 
@@ -67,6 +75,16 @@ attribute, or metadata gaps. Otherwise use the matching SDK/MCP route below.
 | Retell | `call_analyzed` webhook to the Agnost voice endpoint |
 | AgentPhone (hosted voice mode) | `agent.call_ended` per-agent webhook to the Agnost voice endpoint |
 | Bolna | Per-agent execution webhook to the Agnost voice endpoint |
+| ElevenLabs Agents | Post-call transcription webhook to the Agnost voice endpoint |
+| Bland AI | Post-call webhook to the Agnost voice endpoint |
+| Synthflow | Per-agent post-call webhook to the Agnost voice endpoint |
+| Smallest AI Atoms | Post-conversation webhook to the Agnost voice endpoint |
+| Cartesia | Call webhook to the Agnost voice endpoint |
+| Ultravox | `call.ended` handler that records messages with the Python SDK |
+| Deepgram Voice Agent API | Python SDK in the Voice Agent WebSocket client |
+| Rasa | Custom event broker with the Python SDK |
+| Voiceflow | Python SDK around Dialog API calls |
+| Botpress | Studio hooks that post to the Agnost ingest API |
 
 When a TypeScript package contains MCP code and regular app/agent/model code,
 preserve its supported existing OTel path or use the TypeScript conversation

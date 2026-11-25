@@ -111,3 +111,45 @@ test("Bolna uses the per-agent execution webhook instead of OTLP", () => {
   assert.match(bolnaReference, /do not replace it/);
   assert.match(readme, /\| Bolna \| Per-agent execution webhook/);
 });
+
+test("frameworks and voice platforms added on 2026-11-25 have routed reference sections", () => {
+  const sections = [
+    "ag2: native GenAI OTLP",
+    "atomic-agents: native instrumentor OTLP",
+    "baml: Agnost SDK and Collector",
+    "browser-use: Pydantic AI OTLP plus baggage",
+    "camel-ai: OpenInference provider OTLP",
+    "copilotkit: BuiltInAgent factory with AI SDK OTLP",
+    "dify: built-in OpenTelemetry provider",
+    "haystack: OpenInference OTLP",
+    "inngest-agentkit: GenAI spans around network runs",
+    "letta: agnostai around Letta Agent SDK turns",
+    "microsoft-agent-framework: native GenAI OTLP plus session processor",
+    "motia: AI SDK telemetry with a dedicated tracer",
+    "n8n: HTTP Request nodes to the ingest API",
+    "praisonai: OpenInference LiteLLM OTLP",
+    "smolagents: OpenInference OTLP",
+    "stagehand: AI SDK telemetry through the generate callback",
+    "strands-agents: native GenAI OTLP",
+    "trigger-dev: telemetry exporters with AI SDK spans",
+    "bland: post-call webhook",
+    "cartesia: call webhook",
+    "elevenlabs: post-call transcription webhook",
+    "smallest-ai: post-conversation webhook",
+    "synthflow: post-call webhook",
+    "ultravox: call ended handler with the Python SDK",
+    "deepgram: Voice Agent messages via conversation-py",
+    "rasa: custom event broker",
+    "voiceflow: Dialog API wrapped with the Python SDK",
+    "botpress: Studio hooks to the capture API",
+  ];
+  for (const heading of sections) {
+    const anchor = `#${heading.toLowerCase().replace(/[^a-z0-9 -]/g, "").replace(/ /g, "-")}`;
+    assert.ok(frameworks.includes(`\n## ${heading}\n`), `missing reference section: ${heading}`);
+    assert.ok(frameworks.includes(`](${anchor})`), `missing contents link: ${anchor}`);
+    assert.ok(skill.includes(`\`${anchor}\``), `SKILL.md does not route to ${anchor}`);
+  }
+  for (const provider of ["elevenlabs", "bland", "synthflow", "smallest", "cartesia"]) {
+    assert.match(frameworks, new RegExp(`/api/voice/v1/webhooks/${provider}\\?org_id=`), provider);
+  }
+});

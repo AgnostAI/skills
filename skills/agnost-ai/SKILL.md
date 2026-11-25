@@ -45,6 +45,15 @@ Inspect existing telemetry before choosing an integration:
 - Bolna does not expose an OTLP export. For Bolna agents, configure the
   per-agent execution webhook route in `references/frameworks.md`; do not poll
   the executions API as a substitute.
+- ElevenLabs Agents, Bland AI, Synthflow, Smallest AI Atoms, and Cartesia do
+  not push OTLP that Agnost can ingest. Configure their post-call webhook routes
+  in `references/frameworks.md`. Ultravox, Deepgram Voice Agent, Rasa,
+  Voiceflow, and Botpress have no webhook that carries the transcript; use
+  their SDK or hook routes there.
+- Some frameworks emit native spans the Agnost collector drops because they
+  carry only framework-specific attributes (Haystack's own tracer, Rasa
+  tracing, Stagehand telemetry, ElevenLabs trace export). Use the route in the
+  framework's `references/frameworks.md` section instead.
 - Treat automatic OTel detection as a candidate, not proof. Inspect or trigger
   one real interaction and validate the resulting trace with the checklist
   below before declaring that route usable.
@@ -153,6 +162,24 @@ Open only the matching section from `references/frameworks.md`:
 - `#mastra-otlp`
 - `#spectrum-ts-app-level-otel-spans`
 - `#langchain-langsmith-otel-mode`
+- `#ag2-native-genai-otlp`
+- `#atomic-agents-native-instrumentor-otlp`
+- `#baml-agnost-sdk-and-collector`
+- `#browser-use-pydantic-ai-otlp-plus-baggage`
+- `#camel-ai-openinference-provider-otlp`
+- `#copilotkit-builtinagent-factory-with-ai-sdk-otlp`
+- `#dify-built-in-opentelemetry-provider`
+- `#haystack-openinference-otlp`
+- `#inngest-agentkit-genai-spans-around-network-runs`
+- `#letta-agnostai-around-letta-agent-sdk-turns`
+- `#microsoft-agent-framework-native-genai-otlp-plus-session-processor`
+- `#motia-ai-sdk-telemetry-with-a-dedicated-tracer`
+- `#n8n-http-request-nodes-to-the-ingest-api`
+- `#praisonai-openinference-litellm-otlp`
+- `#smolagents-openinference-otlp`
+- `#stagehand-ai-sdk-telemetry-through-the-generate-callback`
+- `#strands-agents-native-genai-otlp`
+- `#trigger-dev-telemetry-exporters-with-ai-sdk-spans`
 - `#custom-otel-spans`
 
 Voice-agent routes:
@@ -161,6 +188,16 @@ Voice-agent routes:
 - `#retell-call-analyzed-webhook`
 - `#agentphone-call-ended-webhook`
 - `#bolna-execution-webhook`
+- `#bland-post-call-webhook`
+- `#cartesia-call-webhook`
+- `#elevenlabs-post-call-transcription-webhook`
+- `#smallest-ai-post-conversation-webhook`
+- `#synthflow-post-call-webhook`
+- `#ultravox-call-ended-handler-with-the-python-sdk`
+- `#deepgram-voice-agent-messages-via-conversation-py`
+- `#rasa-custom-event-broker`
+- `#voiceflow-dialog-api-wrapped-with-the-python-sdk`
+- `#botpress-studio-hooks-to-the-capture-api`
 
 For `vercel-ai`, read `references/frameworks.md#vercel-ai-otlp` before editing.
 For AI SDK 7, use `@ai-sdk/otel`, register its `OpenTelemetry` integration once,
@@ -197,6 +234,12 @@ For Bolna, read `references/frameworks.md#bolna-execution-webhook`. Set the
 agent's `webhook_url` to the direct Agnost URL with the real organization UUID.
 If the agent's webhook already feeds the user's own server, keep it and forward
 each delivery's body to Agnost instead of replacing it.
+
+For ElevenLabs Agents, Bland AI, Synthflow, Smallest AI Atoms, and Cartesia,
+read the matching webhook section in `references/frameworks.md`. Each sends a
+finished call with its transcript to a direct Agnost URL that carries the real
+organization UUID. If the platform's webhook already feeds the user's own
+server, keep it and forward each delivery's body to Agnost unchanged.
 
 ## Backfill existing data
 
