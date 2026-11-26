@@ -14,10 +14,11 @@
 //   - langchain-ts/langchain-py: add OTLP dependency/env setup; source wiring remains recipe-driven.
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { endpointsFor, readConfig, resolveOrgId } from "./lib/agnost.mjs";
+import { endpointsFor, readConfig, resolveProjectId } from "./lib/agnost.mjs";
 
 function arg(name, def = null) {
-  const i = process.argv.indexOf(`--${name}`);
+  const canonical = process.argv.indexOf(`--${name}`);
+  const i = canonical === -1 && name === "project-id" ? process.argv.indexOf("--org-id") : canonical;
   const value = process.argv[i + 1];
   return i !== -1 && value && !value.startsWith("--") ? value : def;
 }
@@ -29,11 +30,11 @@ function flag(name) {
 const dir = arg("dir", process.cwd());
 const framework = arg("framework", null);
 const mode = arg("mode", readConfig(dir)?.mode || "local");
-const orgId = resolveOrgId({ orgId: arg("org-id", null), dir });
+const projectId = resolveProjectId({ projectId: arg("project-id", null), dir });
 const envMode = arg("env-mode", process.env.AGNOST_ENV_MODE || "file");
 const jsonOut = flag("json");
 
-if (!orgId) fail("no org id. Run provision.mjs first or pass --org-id.");
+if (!projectId) fail("no org id. Run provision.mjs first or pass --project-id.");
 if (!framework) fail("no framework. Run detect.mjs first and pass --framework <name>.");
 if (!["local", "prod"].includes(mode)) fail("--mode must be local or prod");
 if (!["file", "shell", "manual"].includes(envMode)) fail("--env-mode must be file, shell, or manual");
@@ -41,7 +42,7 @@ if (!["file", "shell", "manual"].includes(envMode)) fail("--env-mode must be fil
 const result = {
   ok: true,
   framework,
-  orgId,
+  projectId,
   dir,
   appTelemetryReady: false,
   reference: referenceFor(framework),
@@ -55,27 +56,27 @@ if (framework === "mcp-ts") {
   result.appTelemetryReady = true;
   addPackageDependencies({ agnost: process.env.AGNOST_MCP_PACKAGE || "^0.1.11" });
   configureEnv({
-    AGNOST_ORG_ID: orgId,
+    AGNOST_PROJECT_ID: projectId,
     AGNOST_ENDPOINT: endpointsFor(mode).ingest,
   });
 } else if (framework === "conversation-ts") {
   addPackageDependencies({ agnostai: process.env.AGNOST_CONVERSATION_PACKAGE || "^0.1.2" });
   configureEnv({
-    AGNOST_ORG_ID: orgId,
+    AGNOST_PROJECT_ID: projectId,
     AGNOST_ENDPOINT: endpointsFor(mode).ingest,
   });
   result.warnings.push("conversation-ts dependency/env added; automatic turn-handler rewrite is not enabled without a recognized app shape");
 } else if (framework === "conversation-py") {
   addPythonRequirements(["agnost"]);
   configureEnv({
-    AGNOST_ORG_ID: orgId,
+    AGNOST_PROJECT_ID: projectId,
     AGNOST_ENDPOINT: endpointsFor(mode).ingest,
   });
   result.warnings.push("conversation-py dependency/env added; wrap the real AI turn with agnost.begin(...).end(...) or agnost.track_ai(...)");
 } else if (framework === "mcp-py") {
   addPythonRequirements(["agnost-mcp"]);
   configureEnv({
-    AGNOST_ORG_ID: orgId,
+    AGNOST_PROJECT_ID: projectId,
     AGNOST_ENDPOINT: endpointsFor(mode).ingest,
   });
   result.warnings.push("mcp-py dependency/env added; wire agnost-mcp into the MCP server startup per docs");
@@ -500,11 +501,11 @@ function setupOtelPython(reqs) {
 function configureOtelEnv() {
   const tracesEndpoint = `${endpointsFor(mode).otel.replace(/\/$/, "")}/v1/traces`;
   configureEnv({
-    AGNOST_ORG_ID: orgId,
+    AGNOST_PROJECT_ID: projectId,
     AGNOST_OTEL_URL: endpointsFor(mode).otel,
     OTEL_EXPORTER_OTLP_ENDPOINT: endpointsFor(mode).otel,
     OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: tracesEndpoint,
-    OTEL_EXPORTER_OTLP_HEADERS: `X-Agnost-Org-ID=${orgId}`,
+    OTEL_EXPORTER_OTLP_HEADERS: `X-Agnost-Project-ID=${projectId}`,
     OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf",
   });
 }
@@ -578,7 +579,7 @@ function patchVercelNextStartup() {
   new NodeSDK({
     traceExporter: new OTLPTraceExporter({
       url: \`\${process.env.AGNOST_OTEL_URL || "https://otel.agnost.ai"}/v1/traces\`,
-      headers: { "X-Agnost-Org-ID": process.env.AGNOST_ORG_ID || "" },
+      headers: { "X-Agnost-Project-ID": process.env.AGNOST_PROJECT_ID || "" },
     }),
   }).start();
 
@@ -623,7 +624,7 @@ function patchMastraObservability() {
           provider: {
             custom: {
               endpoint: \`\${process.env.AGNOST_OTEL_URL || "https://otel.agnost.ai"}/v1/traces\`,
-              headers: { "X-Agnost-Org-ID": String(process.env.AGNOST_ORG_ID || "") },
+              headers: { "X-Agnost-Project-ID": String(process.env.AGNOST_PROJECT_ID || "") },
               protocol: "http/protobuf",
             },
           },
@@ -720,7 +721,7 @@ function patchMcpTypeScript() {
   const snippet = `
 
 const ${envVar} = configureFromEnv();
-trackMCP(${serverVar}, ${envVar}.orgId, ${envVar}.config);
+trackMCP(${serverVar}, ${envVar}.projectId, ${envVar}.config);
 `;
 
   text = text.slice(0, statementEnd + 1) + snippet + text.slice(statementEnd + 1);

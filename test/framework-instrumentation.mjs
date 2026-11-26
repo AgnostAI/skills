@@ -9,14 +9,14 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const instrumentScript = join(root, "skills/agnost-ai/scripts/instrument.mjs");
-const orgId = "22222222-2222-4222-8222-222222222222";
+const projectId = "22222222-2222-4222-8222-222222222222";
 
 function instrument(dir, framework) {
   return JSON.parse(execFileSync(process.execPath, [
     instrumentScript,
     "--dir", dir,
     "--framework", framework,
-    "--org-id", orgId,
+    "--project-id", projectId,
     "--mode", "prod",
     "--env-mode", "file",
     "--json",

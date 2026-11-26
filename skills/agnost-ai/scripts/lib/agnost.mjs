@@ -40,16 +40,16 @@ export function writeConfig(cfg, dir = process.cwd()) {
 }
 
 // Resolve the org id from (in priority order): explicit arg, .agnost.json,
-// AGNOST_ORG_ID env. Returns null when none is set.
-export function resolveOrgId({ orgId, dir = process.cwd() } = {}) {
-  if (orgId) return orgId;
+// AGNOST_PROJECT_ID env. Returns null when none is set.
+export function resolveProjectId({ projectId, dir = process.cwd() } = {}) {
+  if (projectId) return projectId;
   const cfg = readConfig(dir);
-  if (cfg && cfg.orgId) return cfg.orgId;
-  if (process.env.AGNOST_ORG_ID) return process.env.AGNOST_ORG_ID;
+  if (cfg && (cfg.projectId || cfg.orgId)) return cfg.projectId || cfg.orgId;
+  if (process.env.AGNOST_PROJECT_ID || process.env.AGNOST_ORG_ID) return process.env.AGNOST_PROJECT_ID || process.env.AGNOST_ORG_ID;
   return null;
 }
 
-export function newOrgId() {
+export function newProjectId() {
   return randomUUID();
 }
 
@@ -58,19 +58,19 @@ export function isUuid(s) {
 }
 
 // ── Ingest (Conversation SDK / MCP SDK / direct HTTP path) ───────────────────
-export async function captureSession(base, orgId, body) {
+export async function captureSession(base, projectId, body) {
   const res = await fetch(`${base}/api/v1/capture-session`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Org-Id": orgId },
+    headers: { "Content-Type": "application/json", "X-Project-Id": projectId },
     body: JSON.stringify(body),
   });
   return { status: res.status, ok: res.status < 300, text: await res.text().catch(() => "") };
 }
 
-export async function captureEvent(base, orgId, body) {
+export async function captureEvent(base, projectId, body) {
   const res = await fetch(`${base}/api/v1/capture-event`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Org-Id": orgId },
+    headers: { "Content-Type": "application/json", "X-Project-Id": projectId },
     body: JSON.stringify(body),
   });
   return { status: res.status, ok: res.status < 300, text: await res.text().catch(() => "") };
@@ -79,7 +79,7 @@ export async function captureEvent(base, orgId, body) {
 // ── OTLP (Vercel AI SDK / Mastra / Spectrum / GenAI semconv path) ─────────────
 // Sends a minimal OTLP/HTTP-JSON trace with one span through the Agnost OTel
 // collector, which classifies it and forwards to ingest.
-export async function sendOtlpTrace(otelBase, orgId, span) {
+export async function sendOtlpTrace(otelBase, projectId, span) {
   const now = Date.now() * 1e6; // ns
   const traceId = randomUUID().replace(/-/g, "");
   const spanId = randomUUID().replace(/-/g, "").slice(0, 16);
@@ -113,7 +113,7 @@ export async function sendOtlpTrace(otelBase, orgId, span) {
   };
   const res = await fetch(`${otelBase}/v1/traces`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Agnost-Org-ID": orgId },
+    headers: { "Content-Type": "application/json", "X-Agnost-Project-ID": projectId },
     body: JSON.stringify(payload),
   });
   return { status: res.status, ok: res.status < 300, text: await res.text().catch(() => "") };
@@ -122,3 +122,7 @@ export async function sendOtlpTrace(otelBase, orgId, span) {
 export function log(...a) {
   console.log(...a);
 }
+
+// Temporary legacy input helpers; both names identify the same project UUID.
+export const resolveOrgId = (options = {}) => resolveProjectId({ ...options, projectId: options.projectId || options.orgId });
+export const newOrgId = newProjectId;

@@ -9,14 +9,14 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const instrumentScript = join(root, "skills/agnost-ai/scripts/instrument.mjs");
-const orgId = "22222222-2222-4222-8222-222222222222";
+const projectId = "22222222-2222-4222-8222-222222222222";
 
 function instrument(dir, framework) {
   return JSON.parse(execFileSync(process.execPath, [
     instrumentScript,
     "--dir", dir,
     "--framework", framework,
-    "--org-id", orgId,
+    "--project-id", projectId,
     "--mode", "local",
     "--env-mode", "file",
     "--json",
@@ -42,7 +42,7 @@ test("LiveKit TypeScript instrumentation adds current OTel 2.x dependencies and 
     assert.equal(pkg.dependencies["@opentelemetry/exporter-trace-otlp-http"], "^0.220.0");
     assert.equal(pkg.dependencies["@opentelemetry/sdk-trace-node"], "^2.8.0");
     assert.match(env, /OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http:\/\/localhost:8000\/v1\/traces/);
-    assert.match(env, new RegExp(`OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Org-ID=${orgId}`));
+    assert.match(env, new RegExp(`OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Project-ID=${projectId}`));
 
     const second = instrument(dir, "livekit-ts");
     assert.deepEqual(second.filesChanged, []);

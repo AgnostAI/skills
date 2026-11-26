@@ -55,11 +55,11 @@ Agnost SDK/MCP wrapper or the narrowest framework recipe that closes the gap.
 ## Common env
 
 ```bash
-AGNOST_ORG_ID=<org-id-from-dashboard>
+AGNOST_PROJECT_ID=<project-id-from-dashboard>
 AGNOST_ENDPOINT=https://api.agnost.ai
 AGNOST_OTEL_URL=https://otel.agnost.ai
 OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=https://otel.agnost.ai/v1/traces
-OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Org-ID=<org-id-from-dashboard>
+OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Project-ID=<project-id-from-dashboard>
 OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 ```
 
@@ -142,7 +142,7 @@ Retell does not expose a documented OTLP export. Configure its account-level or
 agent-level webhook URL instead:
 
 ```text
-https://api.agnost.ai/api/voice/v1/webhooks/retell?org_id=<org-id-from-dashboard>
+https://api.agnost.ai/api/voice/v1/webhooks/retell?project_id=<project-id-from-dashboard>
 ```
 
 Enable `call_analyzed`. Agnost uses the final transcript, analysis, latency,
@@ -154,9 +154,9 @@ application user ID is available. Phone calls otherwise use the counterparty
 number; anonymous web calls fall back to the Retell call ID. Never forward or
 log the Retell call `access_token`.
 
-Retell signature verification requires the organization's Retell webhook key.
+Retell signature verification requires the project's Retell webhook key.
 The direct Agnost endpoint does not verify `X-Retell-Signature`; treat its URL
-as sensitive until per-organization signature verification is available.
+as sensitive until per-project signature verification is available.
 
 ## agentphone: agent.call_ended webhook
 
@@ -170,7 +170,7 @@ agent is hosted) to the Agnost voice endpoint:
 curl -X POST "https://api.agentphone.ai/v1/agents/<agent-id>/webhook" \
   -H "Authorization: Bearer $AGENTPHONE_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"url": "https://api.agnost.ai/api/voice/v1/webhooks/agentphone?org_id=<org-id-from-dashboard>&agent_name=<url-encoded-name>"}'
+  -d '{"url": "https://api.agnost.ai/api/voice/v1/webhooks/agentphone?project_id=<project-id-from-dashboard>&agent_name=<url-encoded-name>"}'
 ```
 
 Agnost captures `agent.call_ended` only: the final transcript, summary, user
@@ -184,7 +184,7 @@ timestamps, tool calls, or cost, so Agnost estimates turn timing and records no
 tool or cost data. `agent.call_ended` is delivered once without retry.
 
 The direct Agnost endpoint does not verify `X-Webhook-Signature`; treat its URL
-as sensitive until per-organization signature verification is available.
+as sensitive until per-project signature verification is available.
 
 ## bolna: execution webhook
 
@@ -198,7 +198,7 @@ Webhook URL → Save agent) or through the API:
 curl -X PATCH "https://api.bolna.ai/v2/agent/<agent-id>" \
   -H "Authorization: Bearer $BOLNA_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"agent_config": {"webhook_url": "https://api.agnost.ai/api/voice/v1/webhooks/bolna?org_id=<org-id-from-dashboard>&agent_name=<url-encoded-name>"}}'
+  -d '{"agent_config": {"webhook_url": "https://api.agnost.ai/api/voice/v1/webhooks/bolna?project_id=<project-id-from-dashboard>&agent_name=<url-encoded-name>"}}'
 ```
 
 Bolna allows one webhook URL per agent. If it already points at the user's own
@@ -227,7 +227,7 @@ Official Agnost guide: https://docs.agnost.ai/bland
 Bland has no OTLP export. Point the call webhook at the Agnost voice endpoint:
 
 ```text
-https://api.agnost.ai/api/voice/v1/webhooks/bland?org_id=<org-id-from-dashboard>&agent_name=<url-encoded-name>
+https://api.agnost.ai/api/voice/v1/webhooks/bland?project_id=<project-id-from-dashboard>&agent_name=<url-encoded-name>
 ```
 
 Inbound: dashboard, sidebar selector **All agents**, Dispatch > Phone numbers >
@@ -268,7 +268,7 @@ Cartesia agents (Managed Agents and Line SDK agents) do not export OTLP. Attach
 a call webhook to the agent that points at the Agnost voice endpoint:
 
 ```text
-https://api.agnost.ai/api/voice/v1/webhooks/cartesia?org_id=<org-id-from-dashboard>&agent_name=<url-encoded-name>
+https://api.agnost.ai/api/voice/v1/webhooks/cartesia?project_id=<project-id-from-dashboard>&agent_name=<url-encoded-name>
 ```
 
 Playground: agent → Advanced → Context → Post-call webhooks → Add webhook
@@ -312,7 +312,7 @@ attributes, which the Agnost collector drops. Webhook URL (one per workspace;
 the payload carries `agent_name`):
 
 ```text
-https://api.agnost.ai/api/voice/v1/webhooks/elevenlabs?org_id=<org-id-from-dashboard>
+https://api.agnost.ai/api/voice/v1/webhooks/elevenlabs?project_id=<project-id-from-dashboard>
 ```
 
 Dashboard: ElevenAgents settings (https://elevenlabs.io/app/agents/settings),
@@ -356,7 +356,7 @@ the dashboard (Configure, Webhooks) with this URL and subscribe the agent's
 `post-conversation` event:
 
 ```text
-https://api.agnost.ai/api/voice/v1/webhooks/smallest?org_id=<org-id-from-dashboard>&agent_name=<url-encoded-name>
+https://api.agnost.ai/api/voice/v1/webhooks/smallest?project_id=<project-id-from-dashboard>&agent_name=<url-encoded-name>
 ```
 
 - New Webhooks page (New endpoint button): create the endpoint, then
@@ -391,7 +391,7 @@ Webhook field) or through the API:
 curl -X PUT "https://api.synthflow.ai/v2/assistants/<model-id>" \
   -H "Authorization: Bearer $SYNTHFLOW_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"external_webhook_url": "https://api.agnost.ai/api/voice/v1/webhooks/synthflow?org_id=<org-id-from-dashboard>&agent_name=<url-encoded-name>"}'
+  -d '{"external_webhook_url": "https://api.agnost.ai/api/voice/v1/webhooks/synthflow?project_id=<project-id-from-dashboard>&agent_name=<url-encoded-name>"}'
 ```
 
 Calls started with the Make a call API can pass the same URL as
@@ -517,7 +517,7 @@ Then pick the broker by project type:
   # endpoints.yml
   event_broker:
     type: addons.agnost_broker.AgnostEventBroker
-    org_id: ${AGNOST_ORG_ID}
+    project_id: ${AGNOST_PROJECT_ID}
     agent_name: support-assistant
   ```
 
@@ -531,7 +531,7 @@ Then pick the broker by project type:
   # integrations.yml
   event_broker:
     type: addons.agnost_mantle_broker.AgnostMantleEventBroker
-    org_id: ${AGNOST_ORG_ID}
+    project_id: ${AGNOST_PROJECT_ID}
     agent_name: support-agent
   ```
 
@@ -592,7 +592,7 @@ only runs in `adk dev` and its spans carry no `gen_ai.*` attributes. Use two
 Studio hooks that call the capture API with the global `axios`. There is no
 repo file to edit for Studio bots: give the user the hook code to paste.
 
-1. Bot Settings > Configuration Variables: `AGNOST_ORG_ID=<org-id>` (read as `env.AGNOST_ORG_ID`).
+1. Bot Settings > Configuration Variables: `AGNOST_PROJECT_ID=<project-id>` (read as `env.AGNOST_PROJECT_ID`).
 2. Hook **Before Outgoing** `agnost-collect-replies`: push `outgoingEvent.preview`
    onto `event.state.session.agnostReplies`.
 3. Hook **After Turn End** `agnost-send-turn`: read and reset
@@ -601,7 +601,7 @@ repo file to edit for Studio bots: give the user the hook code to paste.
    `{session_id: event.conversationId, user_data: {user_id: event.userId}, client_config: 'botpress'}`
    then `/capture-event` with
    `{session_id, primitive_name: '<bot name>', args: event.preview, result: replies.join('\n'), success: true, latency, timestamp: createdOn ms, metadata: {cost_usd: String(metadata.tokens.cost / 1e9), billed_tokens}}`.
-   Header `x-org-id`. Wrap in try/catch; never throw from the hook.
+   Header `x-project-id`. Wrap in try/catch; never throw from the hook.
 
 Copy the exact hook bodies from the guide. Repeating capture-session each turn
 is safe (server dedups). `metadata.tokens.cost` is nanodollars.
@@ -624,7 +624,7 @@ Initialize once near app startup:
 ```ts
 import * as agnost from "agnostai";
 
-agnost.init(process.env.AGNOST_ORG_ID!, {
+agnost.init(process.env.AGNOST_PROJECT_ID!, {
   endpoint: process.env.AGNOST_ENDPOINT || "https://api.agnost.ai",
 });
 ```
@@ -638,7 +638,7 @@ const interaction = agnost.begin({
   input: userMessage,
 });
 if (!interaction) {
-  throw new Error("Agnost is not initialized. Check AGNOST_ORG_ID and call agnost.init() first.");
+  throw new Error("Agnost is not initialized. Check AGNOST_PROJECT_ID and call agnost.init() first.");
 }
 
 try {
@@ -669,7 +669,7 @@ import os
 import agnost
 
 agnost.init(
-    os.environ["AGNOST_ORG_ID"],
+    os.environ["AGNOST_PROJECT_ID"],
     endpoint=os.getenv("AGNOST_ENDPOINT", "https://api.agnost.ai"),
 )
 ```
@@ -684,7 +684,7 @@ interaction = agnost.begin(
     conversation_id=conversation_id,
 )
 if interaction is None:
-    raise RuntimeError("Agnost is not initialized. Check AGNOST_ORG_ID and call agnost.init() first.")
+    raise RuntimeError("Agnost is not initialized. Check AGNOST_PROJECT_ID and call agnost.init() first.")
 
 try:
     reply = call_model(user_message)
@@ -712,7 +712,7 @@ Patch after the MCP server is constructed and before transport connection:
 import { configureFromEnv, trackMCP } from "agnost";
 
 const agnostEnv = configureFromEnv();
-trackMCP(server, agnostEnv.orgId, agnostEnv.config);
+trackMCP(server, agnostEnv.projectId, agnostEnv.config);
 ```
 
 `configureFromEnv()` keeps input and output capture enabled by default:
@@ -790,7 +790,7 @@ def search(query: str) -> str:
 
 track(
     mcp,
-    os.environ["AGNOST_ORG_ID"],
+    os.environ["AGNOST_PROJECT_ID"],
     config(endpoint=os.environ.get("AGNOST_ENDPOINT", "https://api.agnost.ai")),
 )
 
@@ -833,7 +833,7 @@ export async function register() {
   const sdk = new NodeSDK({
     traceExporter: new OTLPTraceExporter({
       url: `${process.env.AGNOST_OTEL_URL || "https://otel.agnost.ai"}/v1/traces`,
-      headers: { "X-Agnost-Org-ID": process.env.AGNOST_ORG_ID || "" },
+      headers: { "X-Agnost-Project-ID": process.env.AGNOST_PROJECT_ID || "" },
     }),
   });
   sdk.start();
@@ -903,7 +903,7 @@ from openinference.instrumentation.openai import OpenAIInstrumentor
 provider = TracerProvider(resource=Resource.create({"service.name": "openai-py"}))
 provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(
     endpoint=f"{os.getenv('AGNOST_OTEL_URL', 'https://otel.agnost.ai').rstrip('/')}/v1/traces",
-    headers={"X-Agnost-Org-ID": os.environ["AGNOST_ORG_ID"]},
+    headers={"X-Agnost-Project-ID": os.environ["AGNOST_PROJECT_ID"]},
 )))
 trace.set_tracer_provider(provider)
 OpenAIInstrumentor().instrument(tracer_provider=provider)
@@ -920,7 +920,7 @@ const openAIInstrumentation = new OpenAIInstrumentation();
 new NodeSDK({
   traceExporter: new OTLPTraceExporter({
     url: `${process.env.AGNOST_OTEL_URL || "https://otel.agnost.ai"}/v1/traces`,
-    headers: { "X-Agnost-Org-ID": process.env.AGNOST_ORG_ID! },
+    headers: { "X-Agnost-Project-ID": process.env.AGNOST_PROJECT_ID! },
   }),
   instrumentations: [openAIInstrumentation],
 }).start();
@@ -958,7 +958,7 @@ export const mastra = new Mastra({
             provider: {
               custom: {
                 endpoint: `${process.env.AGNOST_OTEL_URL || "https://otel.agnost.ai"}/v1/traces`,
-                headers: { "X-Agnost-Org-ID": process.env.AGNOST_ORG_ID! },
+                headers: { "X-Agnost-Project-ID": process.env.AGNOST_PROJECT_ID! },
                 protocol: "http/protobuf",
               },
             },
@@ -982,7 +982,7 @@ app starts and enable telemetry on the Spectrum configuration:
 
 ```bash
 export OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="${AGNOST_OTEL_URL:-https://otel.agnost.ai}/v1/traces"
-export OTEL_EXPORTER_OTLP_HEADERS="X-Agnost-Org-ID=$AGNOST_ORG_ID"
+export OTEL_EXPORTER_OTLP_HEADERS="X-Agnost-Project-ID=$AGNOST_PROJECT_ID"
 ```
 
 ```ts
@@ -1009,7 +1009,7 @@ import { trace } from "@opentelemetry/api";
 const sdk = new NodeSDK({
   traceExporter: new OTLPTraceExporter({
     url: `${process.env.AGNOST_OTEL_URL || "https://otel.agnost.ai"}/v1/traces`,
-    headers: { "X-Agnost-Org-ID": process.env.AGNOST_ORG_ID || "" },
+    headers: { "X-Agnost-Project-ID": process.env.AGNOST_PROJECT_ID || "" },
   }),
 });
 sdk.start();
@@ -1079,7 +1079,7 @@ from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExport
 provider = TracerProvider()
 provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(
     endpoint=f"{os.getenv('AGNOST_OTEL_URL', 'https://otel.agnost.ai').rstrip('/')}/v1/traces",
-    headers={"X-Agnost-Org-ID": os.environ["AGNOST_ORG_ID"]},
+    headers={"X-Agnost-Project-ID": os.environ["AGNOST_PROJECT_ID"]},
 )))
 trace.set_tracer_provider(provider)
 
@@ -1100,7 +1100,7 @@ const { initializeOTEL } = await import("langsmith/experimental/otel/setup");
 initializeOTEL({
   exporterConfig: {
     url: `${(process.env.AGNOST_OTEL_URL || "https://otel.agnost.ai").replace(/\/$/, "")}/v1/traces`,
-    headers: { "X-Agnost-Org-ID": process.env.AGNOST_ORG_ID! },
+    headers: { "X-Agnost-Project-ID": process.env.AGNOST_PROJECT_ID! },
   },
 });
 ```
@@ -1196,7 +1196,7 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 provider = TracerProvider(resource=Resource.create({"service.name": "ag2-app"}))
 provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(
     endpoint=f"{os.getenv('AGNOST_OTEL_URL', 'https://otel.agnost.ai').rstrip('/')}/v1/traces",
-    headers={"X-Agnost-Org-ID": os.environ["AGNOST_ORG_ID"]},
+    headers={"X-Agnost-Project-ID": os.environ["AGNOST_PROJECT_ID"]},
 )))
 tracer = provider.get_tracer("agnost")
 ```
@@ -1261,7 +1261,7 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 provider = TracerProvider(resource=Resource.create({"service.name": "atomic-app"}))
 provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(
     endpoint=f"{os.getenv('AGNOST_OTEL_URL', 'https://otel.agnost.ai').rstrip('/')}/v1/traces",
-    headers={"X-Agnost-Org-ID": os.environ["AGNOST_ORG_ID"]},
+    headers={"X-Agnost-Project-ID": os.environ["AGNOST_PROJECT_ID"]},
 )))
 AtomicAgentsInstrumentor().instrument(
     tracer_provider=provider, config=TracingConfig(capture_messages=True))
@@ -1308,7 +1308,7 @@ import agnost
 from baml_py import Collector
 from baml_client import b
 
-agnost.init(os.environ["AGNOST_ORG_ID"])
+agnost.init(os.environ["AGNOST_PROJECT_ID"])
 
 collector = Collector(name="agnost")            # one per request
 interaction = agnost.begin(user_id=user_id, agent_name="baml-support",
@@ -1376,7 +1376,7 @@ provider = TracerProvider()
 provider.add_span_processor(BaggageSpanProcessor(ALLOW_ALL_BAGGAGE_KEYS))
 provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(
     endpoint=f"{os.getenv('AGNOST_OTEL_URL', 'https://otel.agnost.ai').rstrip('/')}/v1/traces",
-    headers={"X-Agnost-Org-ID": os.environ["AGNOST_ORG_ID"]},
+    headers={"X-Agnost-Project-ID": os.environ["AGNOST_PROJECT_ID"]},
 )))
 PydanticAgent.instrument_all(InstrumentationSettings(tracer_provider=provider))
 ```
@@ -1442,7 +1442,7 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 provider = TracerProvider(resource=Resource.create({"service.name": "camel-app"}))
 provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(
     endpoint=f"{os.getenv('AGNOST_OTEL_URL', 'https://otel.agnost.ai').rstrip('/')}/v1/traces",
-    headers={"X-Agnost-Org-ID": os.environ["AGNOST_ORG_ID"]},
+    headers={"X-Agnost-Project-ID": os.environ["AGNOST_PROJECT_ID"]},
 )))
 AnthropicInstrumentor().instrument(tracer_provider=provider)
 tracer = provider.get_tracer("agnost")
@@ -1501,7 +1501,7 @@ export const otelSdk = new NodeSDK({
     new BatchSpanProcessor({
       exporter: new OTLPTraceExporter({
         url: `${(process.env.AGNOST_OTEL_URL || "https://otel.agnost.ai").replace(/\/$/, "")}/v1/traces`,
-        headers: { "X-Agnost-Org-ID": process.env.AGNOST_ORG_ID! },
+        headers: { "X-Agnost-Project-ID": process.env.AGNOST_PROJECT_ID! },
       }),
     }),
   ],
@@ -1573,7 +1573,7 @@ Console steps (tell the user; you cannot do this from code):
 
 1. App > **Monitoring** > **Tracing app performance** > **OpenTelemetry** > **Config**.
 2. **Endpoint**: `https://otel.agnost.ai/v1/traces`
-3. **HTTP headers (JSON)**: `{"X-Agnost-Org-ID": "<org-id>"}`
+3. **HTTP headers (JSON)**: `{"X-Agnost-Project-ID": "<project-id>"}`
 4. Save (Dify sends an empty OTLP request; Agnost returns 200). Turn tracing on.
 5. Dify Agent apps: **Agent data capture** > turn on **Capture content** (default off;
    without it agent-internal LLM/tool spans have no text).
@@ -1589,7 +1589,7 @@ Gotchas:
 
 - Older Dify (< 1.20.0) has no generic OTel provider. Phoenix/Arize/Langfuse
   integrations only send their own `api_key` / `Authorization` headers and cannot
-  carry `X-Agnost-Org-ID`. The self-hosted `ENABLE_OTEL` / `OTLP_BASE_ENDPOINT` env
+  carry `X-Agnost-Project-ID`. The self-hosted `ENABLE_OTEL` / `OTLP_BASE_ENDPOINT` env
   vars instrument Dify's own server (HTTP, workers, database), not the conversation.
   Use the SDK path below instead.
 - Changing the endpoint clears saved headers; re-enter them.
@@ -1642,7 +1642,7 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 provider = TracerProvider(resource=Resource.create({"service.name": "haystack-app"}))
 provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(
     endpoint=f"{os.getenv('AGNOST_OTEL_URL', 'https://otel.agnost.ai').rstrip('/')}/v1/traces",
-    headers={"X-Agnost-Org-ID": os.environ["AGNOST_ORG_ID"]},
+    headers={"X-Agnost-Project-ID": os.environ["AGNOST_PROJECT_ID"]},
 )))
 HaystackInstrumentor().instrument(tracer_provider=provider)
 tracer = provider.get_tracer("agnost")
@@ -1694,7 +1694,7 @@ export const otel = new NodeSDK({
   serviceName: "my-agentkit-app",
   traceExporter: new OTLPTraceExporter({
     url: `${process.env.AGNOST_OTEL_URL || "https://otel.agnost.ai"}/v1/traces`,
-    headers: { "X-Agnost-Org-ID": process.env.AGNOST_ORG_ID! },
+    headers: { "X-Agnost-Project-ID": process.env.AGNOST_PROJECT_ID! },
   }),
 });
 otel.start();
@@ -1815,7 +1815,7 @@ from opentelemetry.sdk.trace import SpanProcessor
 configure_otel_providers(
     exporters=[OTLPSpanExporter(
         endpoint=f"{os.getenv('AGNOST_OTEL_URL', 'https://otel.agnost.ai').rstrip('/')}/v1/traces",
-        headers={"X-Agnost-Org-ID": os.environ["AGNOST_ORG_ID"]},
+        headers={"X-Agnost-Project-ID": os.environ["AGNOST_PROJECT_ID"]},
     )],
     enable_sensitive_data=True,   # or ENABLE_SENSITIVE_DATA=true; else no content
 )
@@ -1881,7 +1881,7 @@ const provider = new TracerProvider({
   spanProcessors: [new BatchSpanProcessor({
     exporter: new OTLPTraceExporter({
       url: `${process.env.AGNOST_OTEL_URL || "https://otel.agnost.ai"}/v1/traces`,
-      headers: { "X-Agnost-Org-ID": process.env.AGNOST_ORG_ID! },
+      headers: { "X-Agnost-Project-ID": process.env.AGNOST_PROJECT_ID! },
     }),
   })],
 });
@@ -1895,7 +1895,7 @@ Gotchas:
 - Do not call `NodeSDK.start()` / `provider.register()` in step code; pass the tracer explicitly.
 - `@opentelemetry/api@^1.10.0` must be installed explicitly, or npm hits an ERESOLVE peer
   conflict between the current OTLP exporter and iii-sdk's older OTel deps.
-- `AGNOST_ORG_ID` must be in the environment that runs `iii -c iii-config.yaml`; the step
+- `AGNOST_PROJECT_ID` must be in the environment that runs `iii -c iii-config.yaml`; the step
   process inherits it.
 - Steps not using the AI SDK: use SDK mode (`agnostai` begin/end in the handler); Python steps:
   `agnost` begin/end.
@@ -1920,7 +1920,7 @@ Edit the exported workflow JSON (or tell the user to paste the nodes):
   AI Agent main output -> `Tool steps` (Split Out `intermediateSteps`) ->
   `Agnost AI: tool calls`. Parallel branch for tools: Split Out after the
   turn node would split the HTTP response, not the agent output.
-- Every Agnost node: `httpRequest` v4.5, POST, header `x-org-id: <org-id>`,
+- Every Agnost node: `httpRequest` v4.5, POST, header `x-project-id: <project-id>`,
   `specifyBody: "json"`, `onError: "continueRegularOutput"`.
 
 Bodies (`jsonBody`), trigger named `When chat message received`, agent named `AI Agent`:
@@ -1957,7 +1957,7 @@ Native OTel (self-hosted n8n >= 2.19, Preview), metadata only:
 ```bash
 N8N_OTEL_ENABLED=true
 N8N_OTEL_EXPORTER_OTLP_ENDPOINT=https://otel.agnost.ai
-N8N_OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Org-ID=<org-id>
+N8N_OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Project-ID=<project-id>
 ```
 
 Spans: `workflow.execute`, `node.execute` with `gen_ai.operation.name`
@@ -2006,7 +2006,7 @@ from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExport
 provider = TracerProvider()  # openinference subclass of the SDK provider
 provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(
     endpoint=f"{os.getenv('AGNOST_OTEL_URL', 'https://otel.agnost.ai').rstrip('/')}/v1/traces",
-    headers={"X-Agnost-Org-ID": os.environ["AGNOST_ORG_ID"]},
+    headers={"X-Agnost-Project-ID": os.environ["AGNOST_PROJECT_ID"]},
 )))
 trace.set_tracer_provider(provider)
 LiteLLMInstrumentor().instrument(tracer_provider=provider)
@@ -2060,7 +2060,7 @@ from openinference.instrumentation.smolagents import SmolagentsInstrumentor
 provider = TracerProvider()
 provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(
     endpoint=f"{os.getenv('AGNOST_OTEL_URL', 'https://otel.agnost.ai').rstrip('/')}/v1/traces",
-    headers={"X-Agnost-Org-ID": os.environ["AGNOST_ORG_ID"]},
+    headers={"X-Agnost-Project-ID": os.environ["AGNOST_PROJECT_ID"]},
 )))
 trace.set_tracer_provider(provider)
 SmolagentsInstrumentor().instrument(tracer_provider=provider)
@@ -2162,7 +2162,7 @@ from strands.telemetry import StrandsTelemetry
 telemetry = StrandsTelemetry()
 telemetry.setup_otlp_exporter(
     endpoint=f"{os.getenv('AGNOST_OTEL_URL', 'https://otel.agnost.ai').rstrip('/')}/v1/traces",
-    headers={"X-Agnost-Org-ID": os.environ["AGNOST_ORG_ID"]},
+    headers={"X-Agnost-Project-ID": os.environ["AGNOST_PROJECT_ID"]},
 )
 ```
 
@@ -2210,7 +2210,7 @@ telemetry: {
   exporters: [
     new OTLPTraceExporter({
       url: "https://otel.agnost.ai/v1/traces",
-      headers: { "X-Agnost-Org-ID": process.env.AGNOST_ORG_ID! },
+      headers: { "X-Agnost-Project-ID": process.env.AGNOST_PROJECT_ID! },
     }),
   ],
 },
@@ -2222,7 +2222,7 @@ AI SDK 7: at the top of the task file,
 `telemetry: { isEnabled: true, includeRuntimeContext: { userId: true, sessionId: true } }`.
 AI SDK 5/6: no adapter; `experimental_telemetry: { isEnabled: true, metadata: { userId, sessionId } }`.
 
-Gotchas: `AGNOST_ORG_ID` must be set in the Trigger.dev environment (dev/staging/
+Gotchas: `AGNOST_PROJECT_ID` must be set in the Trigger.dev environment (dev/staging/
 prod), not only locally. Use the `-proto` exporter: the `-http` (JSON) exporter
 sends hex IDs that the Agnost collector's protojson decodes as base64, giving
 malformed trace/span IDs. `chat.agent()` auto-registers `@ai-sdk/otel` only if
@@ -2282,8 +2282,8 @@ with tracer.start_as_current_span("chat.completion") as span:
 When no SDK wrapper is possible, send directly to ingest:
 
 ```text
-POST {AGNOST_ENDPOINT}/api/v1/capture-session  X-Org-Id: <org-id>
-POST {AGNOST_ENDPOINT}/api/v1/capture-event    X-Org-Id: <org-id>
+POST {AGNOST_ENDPOINT}/api/v1/capture-session  X-Project-Id: <project-id>
+POST {AGNOST_ENDPOINT}/api/v1/capture-event    X-Project-Id: <project-id>
 ```
 
 This is the ingest path used by `scripts/send-demo.mjs`.

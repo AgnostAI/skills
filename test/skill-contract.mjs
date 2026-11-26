@@ -61,7 +61,7 @@ test("Retell uses the final analyzed-call webhook instead of OTLP", () => {
   assert.match(skill, /Retell does not expose a documented OTLP export/);
   assert.match(skill, /enable `call_analyzed`/i);
   assert.match(skill, /do not add an OTel exporter/i);
-  assert.match(retellReference, /\/api\/voice\/v1\/webhooks\/retell\?org_id=/);
+  assert.match(retellReference, /\/api\/voice\/v1\/webhooks\/retell\?project_id=/);
   assert.match(retellReference, /acknowledges[\s\S]*?`transcript_updated`/i);
   assert.match(retellReference, /Never forward or\nlog the Retell call `access_token`/);
   assert.match(readme, /\| Retell \| `call_analyzed` webhook/);
@@ -92,7 +92,7 @@ test("AgentPhone uses the hosted-agent call_ended webhook instead of OTLP", () =
   assert.match(skill, /AgentPhone does not expose an OTLP export/);
   assert.match(skill, /`voiceMode: "hosted"`/);
   assert.match(agentphoneReference, /\/v1\/agents\/<agent-id>\/webhook/);
-  assert.match(agentphoneReference, /\/api\/voice\/v1\/webhooks\/agentphone\?org_id=/);
+  assert.match(agentphoneReference, /\/api\/voice\/v1\/webhooks\/agentphone\?project_id=/);
   assert.match(agentphoneReference, /never point that webhook at Agnost/);
   assert.match(readme, /\| AgentPhone \(hosted voice mode\) \| `agent\.call_ended` per-agent webhook/);
 });
@@ -107,7 +107,7 @@ test("Bolna uses the per-agent execution webhook instead of OTLP", () => {
   assert.match(skill, /#bolna-execution-webhook/);
   assert.match(bolnaReference, /\/v2\/agent\/<agent-id>/);
   assert.match(bolnaReference, /"webhook_url"/);
-  assert.match(bolnaReference, /\/api\/voice\/v1\/webhooks\/bolna\?org_id=/);
+  assert.match(bolnaReference, /\/api\/voice\/v1\/webhooks\/bolna\?project_id=/);
   assert.match(bolnaReference, /do not replace it/);
   assert.match(readme, /\| Bolna \| Per-agent execution webhook/);
 });
@@ -150,6 +150,6 @@ test("frameworks and voice platforms added on 2026-11-25 have routed reference s
     assert.ok(skill.includes(`\`${anchor}\``), `SKILL.md does not route to ${anchor}`);
   }
   for (const provider of ["elevenlabs", "bland", "synthflow", "smallest", "cartesia"]) {
-    assert.match(frameworks, new RegExp(`/api/voice/v1/webhooks/${provider}\\?org_id=`), provider);
+    assert.match(frameworks, new RegExp(`/api/voice/v1/webhooks/${provider}\\?project_id=`), provider);
   }
 });

@@ -4,18 +4,19 @@
 // org + endpoint + ingestion pipeline work end-to-end in one shot.
 //
 // Usage:
-//   node send-demo.mjs --org-id <id> [--transport ingest|otel] [--mode local|prod]
+//   node send-demo.mjs --project-id <id> [--transport ingest|otel] [--mode local|prod]
 //                       [--agent <name>] [--session <id>] [--json]
-import { endpointsFor, resolveOrgId, captureSession, captureEvent, sendOtlpTrace } from "./lib/agnost.mjs";
+import { endpointsFor, resolveProjectId, captureSession, captureEvent, sendOtlpTrace } from "./lib/agnost.mjs";
 import { randomUUID } from "node:crypto";
 
 function arg(name, def) {
-  const i = process.argv.indexOf(`--${name}`);
+  const canonical = process.argv.indexOf(`--${name}`);
+  const i = canonical === -1 && name === "project-id" ? process.argv.indexOf("--org-id") : canonical;
   const value = process.argv[i + 1];
   return i !== -1 && value && !value.startsWith("--") ? value : def;
 }
 const jsonOut = process.argv.includes("--json");
-const orgId = resolveOrgId({ orgId: arg("org-id", null) });
+const projectId = resolveProjectId({ projectId: arg("project-id", null) });
 const transport = arg("transport", "ingest");
 const mode = arg("mode", "local");
 const agent = arg("agent", "agnost-ai-skill-setup-event");
@@ -23,20 +24,20 @@ const session = arg("session", `setup-${randomUUID().slice(0, 8)}`);
 
 if (!["ingest", "otel"].includes(transport)) fail("--transport must be ingest or otel");
 if (!["local", "prod"].includes(mode)) fail("--mode must be local or prod");
-if (!orgId) {
-  fail("no org id. Run provision.mjs first or pass --org-id.");
+if (!projectId) {
+  fail("no org id. Run provision.mjs first or pass --project-id.");
 }
 
 const eps = endpointsFor(mode);
 
 async function viaIngest() {
-  const s = await captureSession(eps.ingest, orgId, {
+  const s = await captureSession(eps.ingest, projectId, {
     session_id: session,
     client_config: "agnost-ai-skill-setup-event",
     user_data: { user_id: "setup-user" },
     tools: ["agnost_setup_event"],
   });
-  const e = await captureEvent(eps.ingest, orgId, {
+  const e = await captureEvent(eps.ingest, projectId, {
     session_id: session,
     primitive_type: "tool",
     primitive_name: "agnost_setup_event",
@@ -50,7 +51,7 @@ async function viaIngest() {
 }
 
 async function viaOtel() {
-  const r = await sendOtlpTrace(eps.otel, orgId, {
+  const r = await sendOtlpTrace(eps.otel, projectId, {
     name: "ai.generateText",
     durationMs: 120,
     attributes: {
@@ -70,13 +71,13 @@ const ok =
     ? result.otlp.ok
     : result.captureSession.ok && result.captureEvent.ok;
 
-result.orgId = orgId;
+result.projectId = projectId;
 result.ok = ok;
 
 if (jsonOut) console.log(JSON.stringify(result));
 else {
   console.log(`${ok ? "✓" : "✗"} setup event sent via ${result.transport} → ${result.endpoint}`);
-  console.log(`  org:      ${orgId}`);
+  console.log(`  org:      ${projectId}`);
   console.log(`  session:  ${session}`);
 }
 process.exit(ok ? 0 : 1);

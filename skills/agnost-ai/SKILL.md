@@ -74,7 +74,7 @@ Use SDK/MCP integration when there is no usable existing OTel path:
   interaction so initialization failures stop with an actionable error instead
   of failing later on `end()`.
 - TypeScript MCP server: install `agnost`, call `configureFromEnv()` and
-  `trackMCP(server, orgId, config)` after server construction and before
+  `trackMCP(server, projectId, config)` after server construction and before
   transport connection. For HTTP/OAuth MCP servers, preserve the official
   transport request path (`transport.handleRequest(req, res, req.body)`) so
   `extra.requestInfo.headers` reaches Agnost. If the target uses a custom
@@ -87,7 +87,7 @@ Use SDK/MCP integration when there is no usable existing OTel path:
   `authInfo.tokenPayload`, `authInfo.extra`, `authInfo.token`,
   `authInfo.accessToken`, or `authInfo.access_token`; never use OAuth
   `clientId` as the user id. Never log raw bearer tokens.
-- Python MCP/FastMCP server: install `agnost-mcp`, call `track(server, org_id,
+- Python MCP/FastMCP server: install `agnost-mcp`, call `track(server, project_id,
   config(...))` after tool registration and before `run()`. The SDK supports
   stdio, SSE, and stateful/stateless Streamable HTTP. Multiple tracked server
   instances in one process must use the same org ID and config. Without a
@@ -221,24 +221,24 @@ custom span wrapper, synthesize OTLP payloads, or use LiveKit room webhooks as a
 substitute for agent traces.
 
 For Retell, read `references/frameworks.md#retell-call-analyzed-webhook`.
-Configure the direct Agnost webhook URL with the real organization UUID and
+Configure the direct Agnost webhook URL with the real project UUID and
 enable `call_analyzed`. Do not add an OTel exporter or ingest incremental
 `transcript_updated` events.
 
 For AgentPhone, read `references/frameworks.md#agentphone-call-ended-webhook`.
 Use it only for agents with `voiceMode: "hosted"`. Set the agent's own webhook
-to the direct Agnost URL with the real organization UUID; do not replace a
+to the direct Agnost URL with the real project UUID; do not replace a
 webhook that answers live voice turns or SMS.
 
 For Bolna, read `references/frameworks.md#bolna-execution-webhook`. Set the
-agent's `webhook_url` to the direct Agnost URL with the real organization UUID.
+agent's `webhook_url` to the direct Agnost URL with the real project UUID.
 If the agent's webhook already feeds the user's own server, keep it and forward
 each delivery's body to Agnost instead of replacing it.
 
 For ElevenLabs Agents, Bland AI, Synthflow, Smallest AI Atoms, and Cartesia,
 read the matching webhook section in `references/frameworks.md`. Each sends a
 finished call with its transcript to a direct Agnost URL that carries the real
-organization UUID. If the platform's webhook already feeds the user's own
+project UUID. If the platform's webhook already feeds the user's own
 server, keep it and forward each delivery's body to Agnost unchanged.
 
 ## Backfill existing data
@@ -260,8 +260,8 @@ Use them only after choosing the route above:
 
 ```bash
 node "$SKILL_DIR/scripts/detect.mjs" --dir . --strategy <auto|sdk|otel> --json
-node "$SKILL_DIR/scripts/instrument.mjs" --dir . --framework <framework> --org-id <org-id> --mode <local|prod> --env-mode <file|shell|manual> --json
-node "$SKILL_DIR/scripts/send-demo.mjs" --org-id <org-id> --transport <ingest|otel> --mode <local|prod> --json
+node "$SKILL_DIR/scripts/instrument.mjs" --dir . --framework <framework> --project-id <project-id> --mode <local|prod> --env-mode <file|shell|manual> --json
+node "$SKILL_DIR/scripts/send-demo.mjs" --project-id <project-id> --transport <ingest|otel> --mode <local|prod> --json
 ```
 
 `detect.mjs` can suggest a route. In `auto` mode it keeps a supported framework's
@@ -276,7 +276,7 @@ Integration is done only when the user's own application runs locally with the
 production Agnost endpoint and emits telemetry from its real code path.
 
 - Set local app env to the real org id and prod endpoints:
-  `AGNOST_ORG_ID=<org-id>`, `AGNOST_ENDPOINT=https://api.agnost.ai`, and when
+  `AGNOST_PROJECT_ID=<project-id>`, `AGNOST_ENDPOINT=https://api.agnost.ai`, and when
   using OTel, `AGNOST_OTEL_URL=https://otel.agnost.ai`.
 - Tell the agent harness/user to run the local application with its normal start
   command after env and code changes are applied.

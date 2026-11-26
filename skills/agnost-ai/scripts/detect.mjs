@@ -83,10 +83,10 @@ function rec(framework, language, transport, reason) {
     framework,
     language,
     strategy,
-    transport, // "ingest" (X-Org-Id HTTP) or "otel" (X-Agnost-Org-ID OTLP)
+    transport, // "ingest" (X-Project-Id HTTP) or "otel" (X-Agnost-Project-ID OTLP)
     reason,
     envVar: transport === "otel" ? "AGNOST_OTEL_URL" : "AGNOST_ENDPOINT",
-    orgHeader: transport === "otel" ? "X-Agnost-Org-ID" : "X-Org-Id",
+    orgHeader: transport === "otel" ? "X-Agnost-Project-ID" : "X-Project-Id",
     requiresTraceValidation: transport === "otel",
   };
 }

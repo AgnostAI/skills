@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 
 function arg(name, def = null) {
-  const i = process.argv.indexOf(`--${name}`);
+  const canonical = process.argv.indexOf(`--${name}`);
+  const i = canonical === -1 && name === "project-id" ? process.argv.indexOf("--org-id") : canonical;
   const value = process.argv[i + 1];
   return i !== -1 && value && !value.startsWith("--") ? value : def;
 }
@@ -19,27 +20,27 @@ function flag(name) {
 
 const dir = resolve(arg("dir", process.cwd()));
 const mode = flag("prod") || process.env.AGNOST_MODE === "prod" ? "prod" : "local";
-const orgId = arg("org-id", process.env.AGNOST_ORG_ID || null);
+const projectId = arg("project-id", process.env.AGNOST_PROJECT_ID || process.env.AGNOST_ORG_ID || null);
 const jsonOut = flag("json");
 const envMode = arg("env-mode", process.env.AGNOST_ENV_MODE || "file");
 const strategy = arg("strategy", process.env.AGNOST_STRATEGY || "auto");
 
 try {
   const provisionArgs = [mode === "prod" ? "--prod" : "--local", "--dir", dir, "--json"];
-  if (orgId) provisionArgs.push("--org-id", orgId);
+  if (projectId) provisionArgs.push("--project-id", projectId);
 
   const detected = scriptJson("detect.mjs", ["--dir", dir, "--strategy", strategy, "--json"]);
   const identity = scriptJson("provision.mjs", provisionArgs);
   const instrumented = scriptJson("instrument.mjs", [
     "--dir", dir,
     "--framework", detected.framework,
-    "--org-id", identity.orgId,
+    "--project-id", identity.projectId,
     "--mode", identity.mode || mode,
     "--env-mode", envMode,
     "--json",
   ]);
   const setupEvent = scriptJson("send-demo.mjs", [
-    "--org-id", identity.orgId,
+    "--project-id", identity.projectId,
     "--transport", detected.transport,
     "--mode", identity.mode || mode,
     "--json",
@@ -47,7 +48,7 @@ try {
 
   print({
     ok: Boolean(instrumented.ok && setupEvent.ok),
-    orgId: identity.orgId,
+    projectId: identity.projectId,
     mode: identity.mode,
     framework: detected.framework,
     strategy: detected.strategy || strategy,
@@ -90,7 +91,7 @@ function print(result) {
     return;
   }
   console.log(`Agnost setup event sent for ${result.framework}`);
-  console.log(`  org:       ${result.orgId}`);
+  console.log(`  org:       ${result.projectId}`);
   console.log(`  mode:      ${result.mode}`);
   console.log(`  strategy:  ${result.strategy}`);
   console.log(`  transport: ${result.transport}`);

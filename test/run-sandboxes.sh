@@ -20,7 +20,7 @@ mkdir -p "$SB"
 [ -f "$SKILL/scripts/detect.mjs" ] || { echo "skill not found at $SKILL"; exit 1; }
 
 PASS=(); FAIL=()
-verify() { AGNOST_ORG_ID="$2" node "$PKG/test/verify.mjs" --org-id "$2" --min-events "${3:-1}" --timeout-ms "${VERIFY_TIMEOUT_MS:-60000}" --json; }
+verify() { AGNOST_PROJECT_ID="$2" node "$PKG/test/verify.mjs" --project-id "$2" --min-events "${3:-1}" --timeout-ms "${VERIFY_TIMEOUT_MS:-60000}" --json; }
 record() { if [ "$1" = 0 ]; then PASS+=("$2"); echo "PASS: $2"; else FAIL+=("$2"); echo "FAIL: $2"; fi; }
 
 # ── conversation-ts ──────────────────────────────────────────────────────────
@@ -32,14 +32,14 @@ sb_conversation_ts() {
 EOF
   local RUN ORG
   RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --json) || { record 1 conversation-ts; return; }
-  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).orgId)" "$RUN")
+  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).projectId)" "$RUN")
   grep -Fq '"agnostai"' package.json || { record 1 conversation-ts; return; }
-  grep -Fq "AGNOST_ORG_ID=$ORG" .env || { record 1 conversation-ts; return; }
+  grep -Fq "AGNOST_PROJECT_ID=$ORG" .env || { record 1 conversation-ts; return; }
   grep -Fq "AGNOST_ENDPOINT=$ING" .env || { record 1 conversation-ts; return; }
   npm install --silent >/dev/null 2>&1 || { record 1 conversation-ts; return; }
   cat > app.mjs <<'EOF'
 import * as agnost from "agnostai";
-agnost.init(process.env.AGNOST_ORG_ID, { endpoint: process.env.AGNOST_ENDPOINT });
+agnost.init(process.env.AGNOST_PROJECT_ID, { endpoint: process.env.AGNOST_ENDPOINT });
 const interaction = agnost.begin({
   userId: "local-user",
   agentName: "conversation-ts-demo",
@@ -49,7 +49,7 @@ const interaction = agnost.begin({
 interaction.end("hi from ts", true);
 await agnost.shutdown?.();
 EOF
-  AGNOST_ORG_ID="$ORG" AGNOST_ENDPOINT="$ING" node app.mjs >/dev/null 2>&1
+  AGNOST_PROJECT_ID="$ORG" AGNOST_ENDPOINT="$ING" node app.mjs >/dev/null 2>&1
   verify "$APP" "$ORG" 2 | grep -q '"ok":true'; record $? conversation-ts
 }
 
@@ -62,7 +62,7 @@ sb_conversation_ts_sdk_strategy() {
 EOF
   local RUN ORG FRAMEWORK
   RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --json) || { record 1 conversation-ts-sdk-strategy; return; }
-  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).orgId)" "$RUN")
+  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).projectId)" "$RUN")
   FRAMEWORK=$(node -e "console.log(JSON.parse(process.argv[1]).framework)" "$RUN")
   [ "$FRAMEWORK" = "conversation-ts" ] || { record 1 conversation-ts-sdk-strategy; return; }
   grep -Fq '"agnostai"' package.json || { record 1 conversation-ts-sdk-strategy; return; }
@@ -81,9 +81,9 @@ dependencies = []
 EOF
   local RUN ORG
   RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --json) || { record 1 conversation-py; return; }
-  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).orgId)" "$RUN")
+  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).projectId)" "$RUN")
   grep -Fq '"agnost"' pyproject.toml || { record 1 conversation-py; return; }
-  grep -Fq "AGNOST_ORG_ID=$ORG" .env || { record 1 conversation-py; return; }
+  grep -Fq "AGNOST_PROJECT_ID=$ORG" .env || { record 1 conversation-py; return; }
   grep -Fq "AGNOST_ENDPOINT=$ING" .env || { record 1 conversation-py; return; }
   python3 -m venv .venv >/dev/null 2>&1 || { record 1 conversation-py; return; }
   .venv/bin/pip install -q agnost >/dev/null 2>&1 || { record 1 conversation-py; return; }
@@ -91,7 +91,7 @@ EOF
 import os
 import agnost
 
-agnost.init(os.environ["AGNOST_ORG_ID"], endpoint=os.environ["AGNOST_ENDPOINT"])
+agnost.init(os.environ["AGNOST_PROJECT_ID"], endpoint=os.environ["AGNOST_ENDPOINT"])
 interaction = agnost.begin(
     user_id="local-user",
     agent_name="conversation-py-demo",
@@ -101,7 +101,7 @@ interaction = agnost.begin(
 interaction.end(output="hi from py", success=True)
 agnost.shutdown()
 EOF
-  AGNOST_ORG_ID="$ORG" AGNOST_ENDPOINT="$ING" .venv/bin/python app.py >/dev/null 2>&1
+  AGNOST_PROJECT_ID="$ORG" AGNOST_ENDPOINT="$ING" .venv/bin/python app.py >/dev/null 2>&1
   verify "$APP" "$ORG" 2 | grep -q '"ok":true'; record $? conversation-py
 }
 
@@ -119,7 +119,7 @@ openai = "*"
 EOF
   local RUN ORG FRAMEWORK
   RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --json) || { record 1 conversation-py-sdk-strategy; return; }
-  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).orgId)" "$RUN")
+  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).projectId)" "$RUN")
   FRAMEWORK=$(node -e "console.log(JSON.parse(process.argv[1]).framework)" "$RUN")
   [ "$FRAMEWORK" = "conversation-py" ] || { record 1 conversation-py-sdk-strategy; return; }
   grep -Fxq 'agnost = "*"' pyproject.toml || { record 1 conversation-py-sdk-strategy; return; }
@@ -150,14 +150,14 @@ await new Promise(r=>setTimeout(r,1500)); await client.close(); await server.clo
 EOF
   local RUN ORG
   RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --json) || { record 1 mcp-ts; return; }
-  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).orgId)" "$RUN")
+  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).projectId)" "$RUN")
   grep -Fq '"agnost"' package.json || { record 1 mcp-ts; return; }
-  grep -Fq "AGNOST_ORG_ID=$ORG" .env || { record 1 mcp-ts; return; }
+  grep -Fq "AGNOST_PROJECT_ID=$ORG" .env || { record 1 mcp-ts; return; }
   grep -Fq "AGNOST_ENDPOINT=$ING" .env || { record 1 mcp-ts; return; }
   grep -Fq "configureFromEnv" server.js || { record 1 mcp-ts; return; }
   grep -Fq "trackMCP(server" server.js || { record 1 mcp-ts; return; }
   npm install --silent >/dev/null 2>&1
-  AGNOST_ORG_ID="$ORG" AGNOST_ENDPOINT="$ING" node server.js >/dev/null 2>&1
+  AGNOST_PROJECT_ID="$ORG" AGNOST_ENDPOINT="$ING" node server.js >/dev/null 2>&1
   verify "$APP" "$ORG" 2 | grep -q '"ok":true'; record $? mcp-ts
 }
 
@@ -169,9 +169,9 @@ fastmcp
 EOF
   local RUN ORG
   RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --json) || { record 1 mcp-py; return; }
-  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).orgId)" "$RUN")
+  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).projectId)" "$RUN")
   grep -Fq "agnost-mcp" requirements.txt || { record 1 mcp-py; return; }
-  grep -Fq "AGNOST_ORG_ID=$ORG" .env || { record 1 mcp-py; return; }
+  grep -Fq "AGNOST_PROJECT_ID=$ORG" .env || { record 1 mcp-py; return; }
   grep -Fq "AGNOST_ENDPOINT=$ING" .env || { record 1 mcp-py; return; }
   verify "$APP" "$ORG" 1 | grep -q '"ok":true'; record $? mcp-py
 }
@@ -188,7 +188,7 @@ import { NodeSDK } from "@opentelemetry/sdk-node";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
 import { generateText } from "ai";
 import { MockLanguageModelV1 } from "ai/test";
-const sdk = new NodeSDK({ traceExporter: new OTLPTraceExporter({ url: process.env.AGNOST_OTEL_URL + "/v1/traces", headers: { "X-Agnost-Org-ID": process.env.AGNOST_ORG_ID } }) });
+const sdk = new NodeSDK({ traceExporter: new OTLPTraceExporter({ url: process.env.AGNOST_OTEL_URL + "/v1/traces", headers: { "X-Agnost-Project-ID": process.env.AGNOST_PROJECT_ID } }) });
 sdk.start();
 const model = new MockLanguageModelV1({ doGenerate: async () => ({ rawCall:{ rawPrompt:null, rawSettings:{} }, finishReason:"stop", usage:{ promptTokens:10, completionTokens:8 }, text:"Hello from Agnost!" }) });
 await generateText({ model, prompt:"hi" });
@@ -196,13 +196,13 @@ await new Promise(r=>setTimeout(r,500)); await sdk.shutdown();
 EOF
   local RUN ORG
   RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --strategy otel --json) || { record 1 vercel-ai; return; }
-  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).orgId)" "$RUN")
+  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).projectId)" "$RUN")
   grep -Fq '"@opentelemetry/sdk-node"' package.json || { record 1 vercel-ai; return; }
   grep -Fq '"@opentelemetry/exporter-trace-otlp-proto"' package.json || { record 1 vercel-ai; return; }
   grep -Fq "AGNOST_OTEL_URL=$OTL" .env || { record 1 vercel-ai; return; }
   grep -Fq "experimental_telemetry" app.mjs || { record 1 vercel-ai; return; }
   npm install --silent >/dev/null 2>&1 || { record 1 vercel-ai; return; }
-  AGNOST_ORG_ID="$ORG" AGNOST_OTEL_URL="$OTL" node app.mjs >/dev/null 2>&1
+  AGNOST_PROJECT_ID="$ORG" AGNOST_OTEL_URL="$OTL" node app.mjs >/dev/null 2>&1
   verify "$APP" "$ORG" 2 | grep -q '"ok":true'; record $? vercel-ai
 }
 
@@ -221,7 +221,7 @@ export async function POST() {
 EOF
   local RUN ORG
   RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --strategy otel --json) || { record 1 vercel-ai-next-startup; return; }
-  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).orgId)" "$RUN")
+  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).projectId)" "$RUN")
   grep -Fq "experimental_telemetry" route.ts || { record 1 vercel-ai-next-startup; return; }
   grep -Fq 'export async function register()' instrumentation.ts || { record 1 vercel-ai-next-startup; return; }
   grep -Fq '@opentelemetry/sdk-node' instrumentation.ts || { record 1 vercel-ai-next-startup; return; }
@@ -238,11 +238,11 @@ sb_openai_ts() {
 EOF
   local RUN ORG
   RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --strategy otel --json) || { record 1 openai-ts; return; }
-  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).orgId)" "$RUN")
+  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).projectId)" "$RUN")
   grep -Fq '"@arizeai/openinference-instrumentation-openai": "^4.0.0"' package.json || { record 1 openai-ts; return; }
   grep -Fq '"@opentelemetry/exporter-trace-otlp-proto"' package.json || { record 1 openai-ts; return; }
   grep -Fq "AGNOST_OTEL_URL=$OTL" .env || { record 1 openai-ts; return; }
-  grep -Fq "OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Org-ID=$ORG" .env || { record 1 openai-ts; return; }
+  grep -Fq "OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Project-ID=$ORG" .env || { record 1 openai-ts; return; }
   npm install --silent >/dev/null 2>&1 || { record 1 openai-ts; return; }
   cat > app.mjs <<'EOF'
 import { createServer } from "node:http";
@@ -254,7 +254,7 @@ const openAIInstrumentation = new OpenAIInstrumentation();
 const sdk = new NodeSDK({
   traceExporter: new OTLPTraceExporter({
     url: `${process.env.AGNOST_OTEL_URL}/v1/traces`,
-    headers: { "X-Agnost-Org-ID": process.env.AGNOST_ORG_ID },
+    headers: { "X-Agnost-Project-ID": process.env.AGNOST_PROJECT_ID },
   }),
   instrumentations: [openAIInstrumentation],
 });
@@ -285,7 +285,7 @@ await new Promise((resolve) => setTimeout(resolve, 500));
 await sdk.shutdown();
 server.close();
 EOF
-  AGNOST_ORG_ID="$ORG" AGNOST_OTEL_URL="$OTL" node app.mjs >/dev/null 2>&1
+  AGNOST_PROJECT_ID="$ORG" AGNOST_OTEL_URL="$OTL" node app.mjs >/dev/null 2>&1
   verify "$APP" "$ORG" 2 | grep -q '"ok":true'; record $? openai-ts
 }
 
@@ -313,11 +313,11 @@ sb_openai_ts_optional() {
 EOF
   local RUN ORG
   RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --strategy otel --json) || { record 1 openai-ts-optional; return; }
-  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).orgId)" "$RUN")
+  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).projectId)" "$RUN")
   grep -Fq '"@arizeai/openinference-instrumentation-openai": "~2.3.1"' package.json || { record 1 openai-ts-optional; return; }
   grep -Fq '"optionalDependencies"' package.json || { record 1 openai-ts-optional; return; }
   grep -Fq "AGNOST_OTEL_URL=$OTL" .env || { record 1 openai-ts-optional; return; }
-  grep -Fq "OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Org-ID=$ORG" .env || { record 1 openai-ts-optional; return; }
+  grep -Fq "OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Project-ID=$ORG" .env || { record 1 openai-ts-optional; return; }
   node -e "const r=JSON.parse(process.argv[1]); process.exit(r.framework === 'openai-ts' ? 0 : 1)" "$RUN" || { record 1 openai-ts-optional; return; }
   verify "$APP" "$ORG" 1 | grep -q '"ok":true'; record $? openai-ts-optional
 }
@@ -331,11 +331,11 @@ sb_openai_ts_peer() {
 EOF
   local RUN ORG
   RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --strategy otel --json) || { record 1 openai-ts-peer; return; }
-  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).orgId)" "$RUN")
+  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).projectId)" "$RUN")
   grep -Fq '"@arizeai/openinference-instrumentation-openai": "~2.3.1"' package.json || { record 1 openai-ts-peer; return; }
   grep -Fq '"peerDependencies"' package.json || { record 1 openai-ts-peer; return; }
   grep -Fq "AGNOST_OTEL_URL=$OTL" .env || { record 1 openai-ts-peer; return; }
-  grep -Fq "OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Org-ID=$ORG" .env || { record 1 openai-ts-peer; return; }
+  grep -Fq "OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Project-ID=$ORG" .env || { record 1 openai-ts-peer; return; }
   node -e "const r=JSON.parse(process.argv[1]); process.exit(r.framework === 'openai-ts' ? 0 : 1)" "$RUN" || { record 1 openai-ts-peer; return; }
   verify "$APP" "$ORG" 1 | grep -q '"ok":true'; record $? openai-ts-peer
 }
@@ -348,11 +348,11 @@ openai
 EOF
   local RUN ORG
   RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --strategy otel --json) || { record 1 openai-py; return; }
-  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).orgId)" "$RUN")
+  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).projectId)" "$RUN")
   grep -Fq "openinference-instrumentation-openai" requirements.txt || { record 1 openai-py; return; }
   grep -Fq "opentelemetry-exporter-otlp-proto-http" requirements.txt || { record 1 openai-py; return; }
   grep -Fq "AGNOST_OTEL_URL=$OTL" .env || { record 1 openai-py; return; }
-  grep -Fq "OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Org-ID=$ORG" .env || { record 1 openai-py; return; }
+  grep -Fq "OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Project-ID=$ORG" .env || { record 1 openai-py; return; }
   python3 -m venv .venv >/dev/null 2>&1 || { record 1 openai-py; return; }
   .venv/bin/pip install -q -r requirements.txt >/dev/null 2>&1 || { record 1 openai-py; return; }
   cat > app.py <<'EOF'
@@ -372,7 +372,7 @@ from openinference.instrumentation.openai import OpenAIInstrumentor
 provider = TracerProvider(resource=Resource.create({"service.name": "openai-py-local"}))
 provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(
     endpoint=f"{os.environ['AGNOST_OTEL_URL'].rstrip('/')}/v1/traces",
-    headers={"X-Agnost-Org-ID": os.environ["AGNOST_ORG_ID"]},
+    headers={"X-Agnost-Project-ID": os.environ["AGNOST_PROJECT_ID"]},
 )))
 trace.set_tracer_provider(provider)
 OpenAIInstrumentor().instrument(tracer_provider=provider)
@@ -407,7 +407,7 @@ client.chat.completions.create(model="gpt-local", messages=[{"role": "user", "co
 provider.force_flush()
 server.shutdown()
 EOF
-  AGNOST_ORG_ID="$ORG" AGNOST_OTEL_URL="$OTL" .venv/bin/python app.py >/dev/null 2>&1
+  AGNOST_PROJECT_ID="$ORG" AGNOST_OTEL_URL="$OTL" .venv/bin/python app.py >/dev/null 2>&1
   verify "$APP" "$ORG" 2 | grep -q '"ok":true'; record $? openai-py
 }
 
@@ -427,7 +427,7 @@ export const mastra = new Mastra({
 EOF
   local RUN ORG
   RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --strategy otel --json) || { record 1 mastra; return; }
-  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).orgId)" "$RUN")
+  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).projectId)" "$RUN")
   grep -Fq '"@mastra/observability"' package.json || { record 1 mastra; return; }
   grep -Fq '"@mastra/otel-exporter"' package.json || { record 1 mastra; return; }
   grep -Fq "AGNOST_OTEL_URL=$OTL" .env || { record 1 mastra; return; }
@@ -450,7 +450,7 @@ new Mastra({
             provider: {
               custom: {
                 endpoint: `${process.env.AGNOST_OTEL_URL || "https://otel.agnost.ai"}/v1/traces`,
-                headers: { "X-Agnost-Org-ID": String(process.env.AGNOST_ORG_ID || "") },
+                headers: { "X-Agnost-Project-ID": String(process.env.AGNOST_PROJECT_ID || "") },
                 protocol: "http/protobuf",
               },
             },
@@ -462,12 +462,12 @@ new Mastra({
   agents: {},
 });
 EOF
-  AGNOST_ORG_ID="$ORG" AGNOST_OTEL_URL="$OTL" node mastra-runtime.mjs >/dev/null 2>&1 || { record 1 mastra; return; }
+  AGNOST_PROJECT_ID="$ORG" AGNOST_OTEL_URL="$OTL" node mastra-runtime.mjs >/dev/null 2>&1 || { record 1 mastra; return; }
   cat > app.mjs <<'EOF'
 import { NodeSDK } from "@opentelemetry/sdk-node";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
 import { trace } from "@opentelemetry/api";
-const sdk = new NodeSDK({ traceExporter: new OTLPTraceExporter({ url: process.env.AGNOST_OTEL_URL + "/v1/traces", headers: { "X-Agnost-Org-ID": process.env.AGNOST_ORG_ID } }) });
+const sdk = new NodeSDK({ traceExporter: new OTLPTraceExporter({ url: process.env.AGNOST_OTEL_URL + "/v1/traces", headers: { "X-Agnost-Project-ID": process.env.AGNOST_PROJECT_ID } }) });
 sdk.start();
 const t = trace.getTracer("mastra");
 t.startActiveSpan("agent run weather-agent", (p) => {
@@ -481,7 +481,7 @@ t.startActiveSpan("agent run weather-agent", (p) => {
 });
 await new Promise(r=>setTimeout(r,500)); await sdk.shutdown();
 EOF
-  AGNOST_ORG_ID="$ORG" AGNOST_OTEL_URL="$OTL" node app.mjs >/dev/null 2>&1
+  AGNOST_PROJECT_ID="$ORG" AGNOST_OTEL_URL="$OTL" node app.mjs >/dev/null 2>&1
   verify "$APP" "$ORG" 3 | grep -q '"ok":true'; record $? mastra
 }
 
@@ -500,10 +500,10 @@ await Spectrum({
 EOF
   local RUN ORG
   RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --strategy otel --json) || { record 1 spectrum-ts; return; }
-  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).orgId)" "$RUN")
+  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).projectId)" "$RUN")
   grep -Fq "AGNOST_OTEL_URL=$OTL" .env || { record 1 spectrum-ts; return; }
   grep -Fq "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=$OTL/v1/traces" .env || { record 1 spectrum-ts; return; }
-  grep -Fq "OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Org-ID=$ORG" .env || { record 1 spectrum-ts; return; }
+  grep -Fq "OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Project-ID=$ORG" .env || { record 1 spectrum-ts; return; }
   grep -Fq '"@opentelemetry/sdk-node"' package.json || { record 1 spectrum-ts; return; }
   grep -Fq '"@opentelemetry/exporter-trace-otlp-proto"' package.json || { record 1 spectrum-ts; return; }
   grep -Fq '"@opentelemetry/api"' package.json || { record 1 spectrum-ts; return; }
@@ -519,7 +519,7 @@ import { trace } from "@opentelemetry/api";
 const sdk = new NodeSDK({
   traceExporter: new OTLPTraceExporter({
     url: `${process.env.AGNOST_OTEL_URL}/v1/traces`,
-    headers: { "X-Agnost-Org-ID": process.env.AGNOST_ORG_ID },
+    headers: { "X-Agnost-Project-ID": process.env.AGNOST_PROJECT_ID },
   }),
 });
 sdk.start();
@@ -576,7 +576,7 @@ for await (const [space, message] of app.messages) {
 await app.stop();
 await sdk.shutdown();
 EOF
-  AGNOST_ORG_ID="$ORG" AGNOST_OTEL_URL="$OTL" LOG_LEVEL=silent node app.mjs >/dev/null 2>&1
+  AGNOST_PROJECT_ID="$ORG" AGNOST_OTEL_URL="$OTL" LOG_LEVEL=silent node app.mjs >/dev/null 2>&1
   verify "$APP" "$ORG" 2 | grep -q '"ok":true'; record $? spectrum-ts
 }
 
@@ -589,11 +589,11 @@ sb_langchain_ts() {
 EOF
   local RUN ORG
   RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --strategy otel --json) || { record 1 langchain-ts; return; }
-  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).orgId)" "$RUN")
+  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).projectId)" "$RUN")
   grep -Fq '"langsmith"' package.json || { record 1 langchain-ts; return; }
   grep -Fq '"@opentelemetry/exporter-trace-otlp-proto"' package.json || { record 1 langchain-ts; return; }
   grep -Fq "AGNOST_OTEL_URL=$OTL" .env || { record 1 langchain-ts; return; }
-  grep -Fq "OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Org-ID=$ORG" .env || { record 1 langchain-ts; return; }
+  grep -Fq "OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Project-ID=$ORG" .env || { record 1 langchain-ts; return; }
   grep -Fq "LANGSMITH_TRACING=true" .env || { record 1 langchain-ts; return; }
   grep -Fq "LANGCHAIN_TRACING_V2=true" .env || { record 1 langchain-ts; return; }
   grep -Fq "LANGSMITH_TRACING_MODE=otel" .env || { record 1 langchain-ts; return; }
@@ -607,7 +607,7 @@ const { initializeOTEL } = await import("langsmith/experimental/otel/setup");
 const components = initializeOTEL({
   exporterConfig: {
     url: `${process.env.AGNOST_OTEL_URL.replace(/\/$/, "")}/v1/traces`,
-    headers: { "X-Agnost-Org-ID": process.env.AGNOST_ORG_ID },
+    headers: { "X-Agnost-Project-ID": process.env.AGNOST_PROJECT_ID },
   },
 });
 const { traceable } = await import("langsmith/traceable");
@@ -623,7 +623,7 @@ await tracedInvoke("agnost");
 await new Promise((resolve) => setTimeout(resolve, 1000));
 await components.DEFAULT_LANGSMITH_TRACER_PROVIDER.forceFlush();
 EOF
-  AGNOST_ORG_ID="$ORG" AGNOST_OTEL_URL="$OTL" node app.mjs >/dev/null 2>&1
+  AGNOST_PROJECT_ID="$ORG" AGNOST_OTEL_URL="$OTL" node app.mjs >/dev/null 2>&1
   verify "$APP" "$ORG" 2 | grep -q '"ok":true'; record $? langchain-ts
 }
 
@@ -642,11 +642,11 @@ langsmith = { version = "^0.2.0", markers = "python_version >= '3.11'", extras =
 EOF
   local RUN ORG
   RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --strategy otel --json) || { record 1 langchain-py; return; }
-  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).orgId)" "$RUN")
+  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).projectId)" "$RUN")
   grep -Fq 'langsmith = { version = "^0.2.0", markers = "python_version >= '"'"'3.11'"'"'", extras = ["traceable", "otel"] }' pyproject.toml || { record 1 langchain-py; return; }
   grep -Fq 'opentelemetry-exporter-otlp-proto-http = "*"' pyproject.toml || { record 1 langchain-py; return; }
   grep -Fq "AGNOST_OTEL_URL=$OTL" .env || { record 1 langchain-py; return; }
-  grep -Fq "OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Org-ID=$ORG" .env || { record 1 langchain-py; return; }
+  grep -Fq "OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Project-ID=$ORG" .env || { record 1 langchain-py; return; }
   grep -Fq "LANGSMITH_OTEL_ENABLED=true" .env || { record 1 langchain-py; return; }
   grep -Fq "LANGSMITH_TRACING=true" .env || { record 1 langchain-py; return; }
   grep -Fq "LANGSMITH_OTEL_ONLY=true" .env || { record 1 langchain-py; return; }
@@ -664,7 +664,7 @@ from langchain_core.runnables import RunnableLambda
 provider = TracerProvider()
 provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(
     endpoint=f"{os.environ['AGNOST_OTEL_URL'].rstrip('/')}/v1/traces",
-    headers={"X-Agnost-Org-ID": os.environ["AGNOST_ORG_ID"]},
+    headers={"X-Agnost-Project-ID": os.environ["AGNOST_PROJECT_ID"]},
 )))
 trace.set_tracer_provider(provider)
 
@@ -681,7 +681,7 @@ def run_chain(text: str) -> str:
 run_chain("agnost")
 provider.force_flush()
 EOF
-  AGNOST_ORG_ID="$ORG" AGNOST_OTEL_URL="$OTL" .venv/bin/python app.py >/dev/null 2>&1
+  AGNOST_PROJECT_ID="$ORG" AGNOST_OTEL_URL="$OTL" .venv/bin/python app.py >/dev/null 2>&1
   verify "$APP" "$ORG" 2 | grep -q '"ok":true'; record $? langchain-py
 }
 
@@ -694,12 +694,12 @@ langsmith[traceable]
 EOF
   local RUN ORG
   RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --strategy otel --json) || { record 1 langchain-py-requirements; return; }
-  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).orgId)" "$RUN")
+  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).projectId)" "$RUN")
   node "$SKILL/scripts/run.mjs" --dir "$APP" --strategy otel --json >/dev/null || { record 1 langchain-py-requirements; return; }
   grep -Fq 'langsmith[traceable,otel]' requirements.txt || { record 1 langchain-py-requirements; return; }
   [ "$(grep -Fc 'langsmith[' requirements.txt)" = "1" ] || { record 1 langchain-py-requirements; return; }
   grep -Fq 'opentelemetry-exporter-otlp-proto-http' requirements.txt || { record 1 langchain-py-requirements; return; }
-  grep -Fq "OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Org-ID=$ORG" .env || { record 1 langchain-py-requirements; return; }
+  grep -Fq "OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Project-ID=$ORG" .env || { record 1 langchain-py-requirements; return; }
   verify "$APP" "$ORG" 1 | grep -q '"ok":true'; record $? langchain-py-requirements
 }
 
@@ -714,12 +714,12 @@ dependencies = ["langchain", "langsmith[traceable]"]
 EOF
   local RUN ORG
   RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --strategy otel --json) || { record 1 langchain-py-pep621; return; }
-  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).orgId)" "$RUN")
+  ORG=$(node -e "console.log(JSON.parse(process.argv[1]).projectId)" "$RUN")
   node "$SKILL/scripts/run.mjs" --dir "$APP" --strategy otel --json >/dev/null || { record 1 langchain-py-pep621; return; }
   grep -Fq '"langsmith[traceable,otel]"' pyproject.toml || { record 1 langchain-py-pep621; return; }
   [ "$(grep -Fc 'langsmith[' pyproject.toml)" = "1" ] || { record 1 langchain-py-pep621; return; }
   grep -Fq '"opentelemetry-exporter-otlp-proto-http"' pyproject.toml || { record 1 langchain-py-pep621; return; }
-  grep -Fq "OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Org-ID=$ORG" .env || { record 1 langchain-py-pep621; return; }
+  grep -Fq "OTEL_EXPORTER_OTLP_HEADERS=X-Agnost-Project-ID=$ORG" .env || { record 1 langchain-py-pep621; return; }
   verify "$APP" "$ORG" 1 | grep -q '"ok":true'; record $? langchain-py-pep621
 }
 
