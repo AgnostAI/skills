@@ -1,0 +1,257 @@
+# agnost-evals for Python
+
+- [Install and run](#install-and-run)
+- [Experiment script](#experiment-script)
+- [Read every answer](#read-every-answer)
+- [Async or plain adapter](#async-or-plain-adapter)
+- [Adapter shapes](#adapter-shapes)
+- [Options](#options)
+- [What each row records](#what-each-row-records)
+- [Exit codes](#exit-codes)
+- [Run in CI](#run-in-ci)
+- [Troubleshooting](#troubleshooting)
+
+## Install and run
+
+Requires Python 3.10 or newer.
+
+```bash
+pip install agnost-evals          # or: uv add --dev agnost-evals / poetry add --group dev agnost-evals
+```
+
+Create an empty `evals/__init__.py`, then run the script as a module from the
+repo root, so the app's imports resolve the way they do in its tests:
+
+```bash
+python -m evals.experiment --rows-file evals/rows.json
+AGNOST_API_KEY=agnost_... python -m evals.experiment --experiment-id <experiment-id>
+```
+
+Prefix the commands with `uv run` or `poetry run` when the repo uses them.
+
+## Experiment script
+
+```python
+# evals/experiment.py
+from agnost_evals import AdapterContext, run_experiment
+from dotenv import load_dotenv
+
+load_dotenv()  # before the app imports, so module-level clients find their keys
+
+from app.agent import SupportAgent  # noqa: E402
+from app.db import db  # noqa: E402
+
+
+async def adapter(input: dict, context: AdapterContext) -> str:
+    # A fresh agent per row; `db` holds no conversation state, so rows share it.
+    agent = SupportAgent(db=db, customer_id=input["customer_id"], history=input["history"])
+    reply = await agent.reply(input["message"])
+    return reply.text
+
+
+if __name__ == "__main__":
+    run_experiment(adapter)
+```
+
+- Load config with the app's own mechanism, before importing app modules that
+  read it at import time, such as a module-level `OpenAI()` client.
+
+- `run_experiment` reads `--rows-file` or `--experiment-id` from the command
+  line, ignores flags it doesn't know, prints each row and a summary, and exits
+  the process with the exit code.
+- The adapter gets `(input, context)`: `context.row_id` is the row's ID,
+  `context.metadata` is the row's metadata dict (`{}` when it has none), and
+  `context.cancelled` is a `threading.Event`. Read only the metadata fields the
+  agent needs, such as `context.metadata.get("tier")`.
+- Rows aren't checked against any type; raise a clear error when a field the
+  agent can't do without is missing.
+- Call `run_experiment` from synchronous code, such as the bottom of the
+  script, never from inside `asyncio.run` or a running event loop. It doesn't
+  work in a notebook.
+- Rows run one at a time, in order.
+
+## Read every answer
+
+The printed lines cut each answer at 80 characters. While checking the rows
+file, print the full results from the same run, then restore the plain call:
+
+```python
+import dataclasses
+import json
+
+result = run_experiment(adapter, exit=False)
+print(json.dumps([dataclasses.asdict(row) for row in result.rows], ensure_ascii=False, indent=2))
+```
+
+To check that cancellation reaches an `async` agent, run once with a small
+`timeout`, such as `1`: the timed-out rows should stop and the process should
+exit promptly.
+
+## Async or plain adapter
+
+Match the agent's entry point:
+
+- **The entry point is `async def`**: write an `async def` adapter. When a row
+  times out or the run is cancelled, it is cancelled with
+  `asyncio.CancelledError`. All `async` adapters run on one event loop for the
+  whole run, so async clients created once, such as `AsyncOpenAI`, keep working
+  from row to row. Never call blocking code inside it, such as a sync HTTP
+  client, a sync database driver, or `time.sleep`: it stalls the event loop, so
+  the timeout can't stop it, and an answer that arrives late is recorded as
+  timed out. Wrap unavoidable blocking calls in `await asyncio.to_thread(...)`.
+- **The entry point is a plain function**: write a plain adapter. It runs on its
+  own thread, and a row that times out is recorded as timed out but isn't
+  stopped; it keeps running in the background until it returns. Check
+  `context.cancelled` between steps to stop it early.
+
+## Adapter shapes
+
+Wrap the call that turns one user message into the reply. When the app already
+wraps the framework call in its own function, call that function instead of
+repeating its configuration.
+
+**OpenAI Agents SDK**
+
+```python
+from agents import Runner
+
+
+async def adapter(input: dict, context: AdapterContext) -> str:
+    items = [*input["history"], {"role": "user", "content": input["message"]}]
+    result = await Runner.run(support_agent, items, context=AppContext(customer_id=input["customer_id"]))
+    return result.final_output
+```
+
+**LangChain or LangGraph**
+
+```python
+import uuid
+
+
+async def adapter(input: dict, context: AdapterContext) -> str:
+    messages = [*input["history"], {"role": "user", "content": input["message"]}]
+    state = await graph.ainvoke({"messages": messages}, config={"configurable": {"thread_id": str(uuid.uuid4())}})
+    return state["messages"][-1].content
+```
+
+A new `thread_id` per row keeps a persistent checkpointer from resuming an
+earlier row's thread. Pass the app's runtime `context=` the same way the app
+does.
+
+**CrewAI**
+
+```python
+def adapter(input: dict, context: AdapterContext) -> str:
+    crew = build_crew()  # a fresh crew per row
+    return crew.kickoff(inputs=input).raw
+```
+
+**An agent behind a running server**
+
+Start the server with test credentials first, then:
+
+```python
+import os
+
+import httpx
+
+
+async def adapter(input: dict, context: AdapterContext) -> str:
+    async with httpx.AsyncClient(timeout=None) as client:
+        response = await client.post(f"{os.environ['AGENT_URL']}/api/chat", json=input)
+    response.raise_for_status()
+    return response.json()["reply"]
+```
+
+For a streaming endpoint, read the whole stream and return the final text.
+
+## Options
+
+| Option | Default | |
+| --- | --- | --- |
+| `adapter` | required | Called once per row with `(input, context)` |
+| `experiment_id` | `--experiment-id` argument | The Agnost experiment to run |
+| `api_key` | `AGNOST_API_KEY` | The project's API key |
+| `endpoint` | `AGNOST_ENDPOINT`, then `https://api.agnost.ai` | The Agnost API |
+| `rows_file` | `--rows-file` argument | JSON file of rows to run locally instead |
+| `timeout` | `120` | Seconds one row may run |
+| `cancel` | none | A `threading.Event` that cancels the run when set, like Ctrl+C |
+| `exit` | `True` | Exit the process with the exit code; pass `False` to get the result |
+| `argv` | `sys.argv[1:]` | Arguments to read the two flags from |
+
+Pass either an experiment ID or a rows file, not both. With `exit=False`,
+`run_experiment` returns a result with `exit_code`, `rows`, and `run_id`, where
+`run_id` is only set for an experiment run.
+
+## What each row records
+
+| What the adapter does | Answer | Error |
+| --- | --- | --- |
+| Returns a string | The string, even if empty | none |
+| Returns a Pydantic v2 model, dataclass, or other JSON value | The value as JSON | none |
+| Returns `None` | none | The adapter returned no answer |
+| Raises | none | The exception's type and message |
+| Returns more than 100,000 characters | none | The answer's length |
+| Runs past `timeout` | none | `Timed out after 120s` |
+| Is running when the run is cancelled | none | `Cancelled` |
+
+Rows not reached after Ctrl+C are recorded as `Not run: cancelled`. In an
+experiment run they are still reported, so every row in the run gets a
+response. A second Ctrl+C exits immediately with code 130, without reporting
+the rest.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Every row answered |
+| `1` | At least one row failed |
+| `2` | The run couldn't start, a response couldn't be reported to Agnost, or the run was cancelled |
+
+## Run in CI
+
+```yaml
+# .github/workflows/agnost-experiment.yml
+name: Agnost experiment
+on:
+  workflow_dispatch:
+jobs:
+  experiment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt agnost-evals
+      - run: python -m evals.experiment --experiment-id "$AGNOST_EXPERIMENT_ID"
+        env:
+          AGNOST_API_KEY: ${{ secrets.AGNOST_API_KEY }}
+          AGNOST_EXPERIMENT_ID: ${{ vars.AGNOST_EXPERIMENT_ID }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }} # the agent's own keys
+```
+
+Install dependencies the way the repo already does in CI. Every run creates a
+run in Agnost and spends model tokens on every row, so start with a manual
+trigger and add `pull_request` or a schedule once the user wants it. The job
+fails when a row fails to answer or the run can't finish; it doesn't wait for
+or gate on the scores, which appear in Agnost.
+
+## Troubleshooting
+
+- **401, "rejected the API key", or 404, "The experiment wasn't found"**: the key
+  and the experiment must come from the same Agnost project and environment.
+  Check `AGNOST_API_KEY`, the experiment ID, and `AGNOST_ENDPOINT`.
+- **`ModuleNotFoundError` for the app**: run `python -m evals.experiment` from
+  the repo root, with `evals/__init__.py` present, instead of
+  `python evals/experiment.py`.
+- **"can't run inside an event loop"**: `run_experiment` was called from async
+  code; call it from the script's top level.
+- **Every row times out**: the agent is stuck, often waiting on a missing
+  environment variable, a human approval, or a service that isn't running, or
+  an `async` adapter is blocking the event loop. Call the entry point with one
+  row's input directly to see where.
+- **"The adapter returned no answer"**: the adapter returned `None`; return the
+  final text.
+- **"Couldn't report row"**: Agnost didn't accept a response after retries. The
+  rows already reported stay in that run; rerun to start a new one.

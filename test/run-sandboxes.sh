@@ -53,7 +53,7 @@ EOF
   verify "$APP" "$ORG" 2 | grep -q '"ok":true'; record $? conversation-ts
 }
 
-# ── conversation-ts default SDK strategy on OpenAI package ──────────────────
+# ── conversation-ts explicit SDK strategy on OpenAI package ─────────────────
 sb_conversation_ts_sdk_strategy() {
   local APP="$SB/conversation-ts-sdk-strategy"; rm -rf "$APP"; mkdir -p "$APP"; cd "$APP"
   cat > package.json <<'EOF'
@@ -61,7 +61,7 @@ sb_conversation_ts_sdk_strategy() {
   "dependencies":{ "openai":"latest" } }
 EOF
   local RUN ORG FRAMEWORK
-  RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --json) || { record 1 conversation-ts-sdk-strategy; return; }
+  RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --strategy sdk --json) || { record 1 conversation-ts-sdk-strategy; return; }
   ORG=$(node -e "console.log(JSON.parse(process.argv[1]).projectId)" "$RUN")
   FRAMEWORK=$(node -e "console.log(JSON.parse(process.argv[1]).framework)" "$RUN")
   [ "$FRAMEWORK" = "conversation-ts" ] || { record 1 conversation-ts-sdk-strategy; return; }
@@ -105,7 +105,7 @@ EOF
   verify "$APP" "$ORG" 2 | grep -q '"ok":true'; record $? conversation-py
 }
 
-# ── conversation-py default SDK strategy on OpenAI package ──────────────────
+# ── conversation-py explicit SDK strategy on OpenAI package ─────────────────
 sb_conversation_py_sdk_strategy() {
   local APP="$SB/conversation-py-sdk-strategy"; rm -rf "$APP"; mkdir -p "$APP"; cd "$APP"
   cat > pyproject.toml <<'EOF'
@@ -118,7 +118,7 @@ python = "^3.11"
 openai = "*"
 EOF
   local RUN ORG FRAMEWORK
-  RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --json) || { record 1 conversation-py-sdk-strategy; return; }
+  RUN=$(node "$SKILL/scripts/run.mjs" --dir "$APP" --strategy sdk --json) || { record 1 conversation-py-sdk-strategy; return; }
   ORG=$(node -e "console.log(JSON.parse(process.argv[1]).projectId)" "$RUN")
   FRAMEWORK=$(node -e "console.log(JSON.parse(process.argv[1]).framework)" "$RUN")
   [ "$FRAMEWORK" = "conversation-py" ] || { record 1 conversation-py-sdk-strategy; return; }

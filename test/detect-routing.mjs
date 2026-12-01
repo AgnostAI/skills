@@ -20,9 +20,34 @@ const cases = [
     wantFramework: "mcp-ts",
   },
   {
-    name: "mixed TypeScript app with MCP dependency uses conversation SDK",
+    name: "mixed TypeScript app with MCP dependency prefers OpenInference OTel",
     pkg: { dependencies: { "@modelcontextprotocol/sdk": "*", openai: "*" } },
+    wantFramework: "openai-ts",
+    wantTransport: "otel",
+  },
+  {
+    name: "Vercel AI app without OTel prefers a new OTel setup",
+    pkg: { dependencies: { ai: "*", "@ai-sdk/openai": "*" } },
+    wantFramework: "vercel-ai",
+    wantTransport: "otel",
+  },
+  {
+    name: "OpenAI TypeScript app without OTel prefers OpenInference OTel",
+    pkg: { dependencies: { openai: "*", express: "*" } },
+    wantFramework: "openai-ts",
+    wantTransport: "otel",
+  },
+  {
+    name: "app already using the conversation SDK keeps it",
+    pkg: { dependencies: { ai: "*", agnostai: "*" } },
     wantFramework: "conversation-ts",
+    wantTransport: "ingest",
+  },
+  {
+    name: "MCP server already using the Agnost wrapper keeps it",
+    pkg: { dependencies: { "@modelcontextprotocol/sdk": "*", agnost: "*", openai: "*" } },
+    wantFramework: "mcp-ts",
+    wantTransport: "ingest",
   },
   {
     name: "Vercel AI app with existing OTel setup keeps native telemetry",
@@ -120,6 +145,57 @@ for (const testCase of cases) {
   }
 }
 
+const pythonCases = [
+  {
+    name: "OpenAI Python app without OTel prefers OpenInference OTel",
+    requirements: "openai\nfastapi\n",
+    wantFramework: "openai-py",
+    wantTransport: "otel",
+  },
+  {
+    name: "LangChain Python app without OTel prefers LangSmith OTel mode",
+    requirements: "langchain\nlanggraph\n",
+    wantFramework: "langchain-py",
+    wantTransport: "otel",
+  },
+  {
+    name: "Python MCP server keeps the MCP wrapper",
+    requirements: "fastmcp\nopenai\n",
+    wantFramework: "mcp-py",
+    wantTransport: "ingest",
+  },
+  {
+    name: "Python app already using the conversation SDK keeps it",
+    requirements: "agnost\nopenai\n",
+    wantFramework: "conversation-py",
+    wantTransport: "ingest",
+  },
+  {
+    name: "plain Python app uses conversation SDK",
+    requirements: "requests\n",
+    wantFramework: "conversation-py",
+    wantTransport: "ingest",
+  },
+];
+
+for (const testCase of pythonCases) {
+  const dir = mkdtempSync(join(tmpdir(), "agnost-detect-python-"));
+  try {
+    writeFileSync(join(dir, "requirements.txt"), testCase.requirements);
+    const result = JSON.parse(execFileSync(
+      process.execPath,
+      [detectScript, "--dir", dir, "--json"],
+      { encoding: "utf8" }
+    ));
+
+    if (result.framework !== testCase.wantFramework || result.transport !== testCase.wantTransport) {
+      throw new Error(`${testCase.name}: got ${result.framework}/${result.transport}, want ${testCase.wantFramework}/${testCase.wantTransport}`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 const liveKitCases = [
   {
     name: "LiveKit Agents TypeScript uses native OTLP",
@@ -160,4 +236,4 @@ for (const testCase of liveKitCases) {
   }
 }
 
-console.log(`PASS: ${cases.length + liveKitCases.length + 2} detect-routing cases`);
+console.log(`PASS: ${cases.length + pythonCases.length + liveKitCases.length + 2} detect-routing cases`);

@@ -2,8 +2,10 @@
 
 Use this file only when `SKILL.md` or a script warning says the target framework
 needs a concrete recipe. Preserve an existing supported OTel path when its real
-spans pass the `SKILL.md` validation checklist; otherwise use the matching
-Agnost SDK/MCP wrapper or the narrowest framework recipe that closes the gap.
+spans pass the `SKILL.md` validation checklist, and keep an app that already uses
+an Agnost SDK or MCP wrapper on it. Otherwise prefer OpenTelemetry: use the
+framework's OTel section below when one exists, and the matching Agnost SDK/MCP
+wrapper when none does or the OTel route fails validation.
 
 ## Contents
 

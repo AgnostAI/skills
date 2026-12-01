@@ -1,15 +1,23 @@
-# agnost-ai skill
+# Agnost AI skills
 
-Public agent skill for adding Agnost AI analytics to Python and TypeScript
-customer apps.
+Public agent skills for Agnost AI:
+
+| Skill | What it's for |
+| --- | --- |
+| [`agnost-ai`](skills/agnost-ai/SKILL.md) | Adds Agnost AI analytics to Python and TypeScript customer apps |
+| [`agnost-eval-setup`](skills/agnost-eval-setup/SKILL.md) | Sets up Agnost experiments (evals) on a customer's own Python or TypeScript agent with the `agnost-evals` package |
+
+Most of this README covers `agnost-ai`; see
+[agnost-eval-setup](#agnost-eval-setup) for the other skill.
 
 ## Skill Route
 
 Use the `skills/agnost-ai/` directory as the installed agent skill. An AI agent
 or CLI tool loads `skills/agnost-ai/SKILL.md`, asks for missing project facts,
-inspects existing telemetry, preserves a supported OTel path when its real spans
-are usable, otherwise chooses the matching SDK/MCP route, and verifies the full
-conversation model with real customer-app interactions after restart/deploy.
+inspects existing telemetry, keeps an existing OTel path or Agnost SDK, prefers
+the framework's OTel route when one is supported, otherwise chooses the matching
+SDK/MCP route, and verifies the full conversation model with real customer-app
+interactions after restart/deploy.
 
 Do not make an npm package, global binary, or one-shot runner the product
 surface. Bundled scripts are helpers after the route is chosen.
@@ -41,9 +49,14 @@ customer chat, agent action, or MCP tool call after restart/deploy.
 
 ## Supported Routes
 
-Inspect an existing OTel path before adding another integration. When it emits a
-supported span family, keep it and fill only proven identity, hierarchy,
-attribute, or metadata gaps. Otherwise use the matching SDK/MCP route below.
+Prefer OpenTelemetry whenever the target framework has a supported OTel route,
+including apps with no OTel today. Inspect an existing OTel path before adding
+another integration. When it emits a supported span family, keep it and fill
+only proven identity, hierarchy, attribute, or metadata gaps. When the app
+already uses an Agnost SDK or MCP wrapper, keep it. Dedicated MCP servers and
+frameworks without a supported OTel route use the matching SDK/MCP route below,
+which is also the fallback when an OTel route fails trace validation. Adding OTel
+never removes an existing exporter, SDK, or wrapper.
 
 ### Application and agent frameworks
 
@@ -87,9 +100,9 @@ attribute, or metadata gaps. Otherwise use the matching SDK/MCP route below.
 | Botpress | Studio hooks that post to the Agnost ingest API |
 
 When a TypeScript package contains MCP code and regular app/agent/model code,
-preserve its supported existing OTel path or use the TypeScript conversation
-app path. Reserve the MCP wrapper path for packages whose main surface is a
-dedicated MCP server.
+prefer its framework's OTel route and use the TypeScript conversation app path
+only when no supported OTel route exists. Reserve the MCP wrapper path for
+packages whose main surface is a dedicated MCP server.
 
 For TypeScript MCP servers with OAuth, preserve the official transport request
 path or explicitly pass `requestInfo`/`authInfo` through custom transports.
@@ -107,6 +120,22 @@ stay false or omitted unless the user explicitly wants redaction.
 Agents may write `.env`, write shell export lines, or report manual env vars.
 Prod integrations require the real dashboard org id.
 
+## agnost-eval-setup
+
+Sets up Agnost experiments on a customer's own agent. An Agnost experiment
+pairs a dataset with evaluators; the `agnost-evals` package (npm and PyPI) runs
+the customer's agent on each dataset row and reports each answer to Agnost,
+which scores it. The skill guides an agent to find the real agent entry point,
+write the adapter that runs it on one row, check the adapter on a local rows
+file, and hand over the `--experiment-id` command for local or CI runs.
+
+```bash
+npx skills add AgnostAI/skills --skill agnost-eval-setup
+```
+
+The skill has no scripts: the adapter is the only code it writes, and the
+`agnost-evals` package does the rest.
+
 ## Skill Contents
 
 ```text
@@ -121,15 +150,19 @@ skills/
       run.mjs
       send-demo.mjs
       lib/agnost.mjs
+  agnost-eval-setup/
+    SKILL.md
+    references/typescript.md
+    references/python.md
 README.md
 TEST-REPORT.md
 ```
 
 Scripts use Node >= 18 and no runtime dependencies.
 
-Routing, skill-contract, and LiveKit instrumentation tests can be run without
-the local dev stack:
+The routing, skill-contract, instrumentation, and eval-setup contract tests run
+without the local dev stack:
 
 ```bash
-node --test test/detect-routing.mjs test/skill-contract.mjs test/livekit-instrumentation.mjs
+node --test test/detect-routing.mjs test/skill-contract.mjs test/livekit-instrumentation.mjs test/framework-instrumentation.mjs test/eval-setup-contract.mjs
 ```

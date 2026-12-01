@@ -1,6 +1,6 @@
 ---
 name: agnost-ai
-description: USE to guide an AI agent or CLI tool through adding Agnost AI analytics to a customer Python or TypeScript app from this installed skill directory. Inspect existing telemetry first, preserve a supported OTel path when it produces usable AI spans, otherwise use Agnost SDK/MCP packages, then verify the real conversation data model end to end.
+description: USE to guide an AI agent or CLI tool through adding Agnost AI analytics to a customer Python or TypeScript app from this installed skill directory. Inspect existing telemetry first, keep an existing OTel path or Agnost SDK, prefer OpenTelemetry when the framework has a supported OTel route, otherwise use Agnost SDK/MCP packages, then verify the real conversation data model end to end.
 ---
 
 # Agnost AI integration
@@ -17,13 +17,32 @@ Before editing, ask only for missing facts:
 - Agnost org id from the dashboard.
 - Target app/package path if the repo is a monorepo.
 - Whether verification should happen in a local app or deployed production app.
-- Whether installing Agnost packages is allowed.
+- Whether installing OpenTelemetry or Agnost packages is allowed.
 - The real AI entrypoint: chat route, agent call, MCP server startup, or tool call.
 - How the app is restarted or deployed after env/code changes.
 
 If the org id is absent, stop and ask for it. Do not invent one.
 
 ## Choose the route
+
+Prefer OpenTelemetry whenever the target framework has a supported OTel route in
+`references/frameworks.md`, including apps that have no OTel today. Choose the
+first route that applies:
+
+1. **Existing OTel:** the app already exports supported spans. Preserve that
+   path and route it to Agnost.
+2. **Existing Agnost SDK:** the app already uses an Agnost SDK or MCP wrapper
+   (`agnostai`, `agnost`, or `agnost-mcp`). Keep it and do not add a second
+   integration beside it.
+3. **Dedicated MCP server:** use the MCP wrapper route below. Model spans do not
+   capture MCP tool calls.
+4. **Framework with an OTel route:** set up that framework's OTel route from
+   `references/frameworks.md`, even when the app has no OTel yet.
+5. **Anything else:** use the matching Agnost SDK route below.
+
+Adding OTel is additive. Do not remove an existing exporter, SDK, or wrapper to
+make room for it. If the OTel route cannot pass the validation checklist after
+the narrowest fix, fall back to the matching Agnost SDK route and report why.
 
 Inspect existing telemetry before choosing an integration:
 
@@ -60,10 +79,12 @@ Inspect existing telemetry before choosing an integration:
 - If OTel exists but the real AI path emits no supported spans, add the
   framework's official instrumentation or the smallest missing attributes at
   the real entrypoint. If that cannot produce a faithful conversation model,
-  use the matching Agnost SDK/MCP path instead.
+  fall back to the matching Agnost SDK/MCP path.
 - Respect an explicit `--strategy sdk` or `--strategy otel` choice.
 
-Use SDK/MCP integration when there is no usable existing OTel path:
+Use SDK/MCP integration for dedicated MCP servers, apps that already use an
+Agnost SDK, apps whose framework has no supported OTel route, and as the
+fallback when an OTel route fails validation:
 
 - TypeScript conversation app: install `agnostai`, initialize once, wrap the real
   model/agent call with `begin()` and `end()`. Because `begin()` returns `null`
@@ -95,13 +116,12 @@ Use SDK/MCP integration when there is no usable existing OTel path:
   auth context without forwarding raw credentials, and identity is cached per
   session key.
 
-If no usable supported OTel route exists and a Node/TypeScript project contains
-MCP code but is not solely an MCP server
+If a Node/TypeScript project contains MCP code but is not solely an MCP server
 (for example it also has app, agent, model, OpenAI, Vercel AI SDK, LangChain,
-Mastra, Next/React, or API-server code), use its supported existing OTel path or
-the TypeScript conversation SDK route (`agnostai`) and instrument the real AI
-turn. Use the MCP wrapper route only when the package's main surface is a
-dedicated MCP server.
+Mastra, Next/React, or API-server code), prefer its framework's OTel route. Use
+the TypeScript conversation SDK route (`agnostai`) only when no supported OTel
+route exists, and instrument the real AI turn. Use the MCP wrapper route only
+when the package's main surface is a dedicated MCP server.
 
 Keep input and output capture enabled by default. For options named
 `disableInput`/`disableOutput` (or Python `disable_input`/`disable_output`),
@@ -109,7 +129,8 @@ Keep input and output capture enabled by default. For options named
 asks to redact inputs/outputs or the target app's privacy requirements demand it.
 
 Supported OTel recipe targets include LiveKit Agents, Vercel AI SDK, Mastra,
-Spectrum TS, LangChain, OpenAI, and other already-instrumented OTel apps.
+Spectrum TS, LangChain, OpenAI, the other OTel sections listed below, and
+already-instrumented OTel apps.
 
 Do not make a synthetic fetcher or custom OTLP payload path when an official SDK,
 MCP wrapper, or framework OTel option exists.
@@ -264,8 +285,9 @@ node "$SKILL_DIR/scripts/instrument.mjs" --dir . --framework <framework> --proje
 node "$SKILL_DIR/scripts/send-demo.mjs" --project-id <project-id> --transport <ingest|otel> --mode <local|prod> --json
 ```
 
-`detect.mjs` can suggest a route. In `auto` mode it keeps a supported framework's
-existing OTel setup, but that suggestion still requires real trace validation.
+`detect.mjs` can suggest a route. In `auto` mode it keeps an existing OTel setup
+or Agnost SDK, otherwise suggests a supported framework's OTel route before an
+SDK route. Every OTel suggestion still requires real trace validation.
 `instrument.mjs` can apply the narrowest known edit. `send-demo.mjs` can check
 whether Agnost accepts traffic, but it does not prove the customer app is
 integrated.

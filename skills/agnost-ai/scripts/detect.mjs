@@ -50,6 +50,11 @@ function classify() {
         reason: `Existing OTel dependencies detected; inspect exporter config and validate a real trace. ${otelRoute.reason}`,
       };
     }
+    if (strategy === "auto") {
+      const existing = existingNodeAgnostRoute(deps);
+      if (existing) return existing;
+      if (otelRoute) return preferredOtel(otelRoute);
+    }
     if (has(deps, "@modelcontextprotocol/sdk") && !hasNodeAppSignals(deps)) {
       return rec("mcp-ts", "node", "ingest", "Dedicated MCP server (TypeScript) via the `agnost` SDK");
     }
@@ -69,9 +74,14 @@ function classify() {
         reason: `Existing OTel dependencies detected; inspect exporter config and validate a real trace. ${otelRoute.reason}`,
       };
     }
+    if (strategy === "auto") {
+      const existing = existingPythonAgnostRoute(py);
+      if (existing) return existing;
+    }
     if (hasPy(py, "fastmcp", "mcp")) {
       return rec("mcp-py", "python", "ingest", "Python MCP server via the `agnost-mcp` SDK");
     }
+    if (strategy === "auto" && otelRoute) return preferredOtel(otelRoute);
     return rec("conversation-py", "python", "ingest", "Generic Python app via the `agnost` Conversation SDK");
   }
 
@@ -89,6 +99,33 @@ function rec(framework, language, transport, reason) {
     orgHeader: transport === "otel" ? "X-Agnost-Project-ID" : "X-Project-Id",
     requiresTraceValidation: transport === "otel",
   };
+}
+
+function preferredOtel(otelRoute) {
+  return {
+    ...otelRoute,
+    reason: `Supported framework without OTel; set up its OTel route and validate a real trace before falling back to the SDK. ${otelRoute.reason}`,
+  };
+}
+
+function existingNodeAgnostRoute(deps) {
+  if (has(deps, "agnostai")) {
+    return rec("conversation-ts", "node", "ingest", "Existing Agnost Conversation SDK (`agnostai`) detected; keep it");
+  }
+  if (has(deps, "agnost") && has(deps, "@modelcontextprotocol/sdk")) {
+    return rec("mcp-ts", "node", "ingest", "Existing Agnost MCP wrapper (`agnost`) detected; keep it");
+  }
+  return null;
+}
+
+function existingPythonAgnostRoute(py) {
+  if (hasPy(py, "agnost-mcp")) {
+    return rec("mcp-py", "python", "ingest", "Existing Agnost MCP wrapper (`agnost-mcp`) detected; keep it");
+  }
+  if (hasPy(py, "agnost")) {
+    return rec("conversation-py", "python", "ingest", "Existing Agnost Conversation SDK (`agnost`) detected; keep it");
+  }
+  return null;
 }
 
 function nodeOtelRoute(deps) {

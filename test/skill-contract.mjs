@@ -19,6 +19,18 @@ test("skill treats an existing supported OTel path as first-class", () => {
   assert.doesNotMatch(frameworks, /use OTel recipes\s+only when the user explicitly asks/i);
 });
 
+test("skill prefers OTel when the framework supports it without removing SDK routes", () => {
+  const frameworksIntro = frameworks.split("\n## ")[0];
+  for (const [name, text] of [["SKILL.md", skill], ["README.md", readme], ["frameworks.md intro", frameworksIntro]]) {
+    assert.match(text, /prefer\s+OpenTelemetry/i, `${name} does not prefer OpenTelemetry`);
+    assert.match(text, /already\s+uses\s+an\s+Agnost\s+SDK/i, `${name} does not keep existing Agnost SDK integrations`);
+  }
+  assert.doesNotMatch(skill, /Use SDK\/MCP integration when there is no usable existing OTel path/);
+  assert.doesNotMatch(readme, /Otherwise use the matching SDK\/MCP route below/);
+  assert.match(skill, /fall back to the matching Agnost SDK/i);
+  assert.match(skill, /dedicated MCP server/i);
+});
+
 test("OTel validation covers Agnost conversation fidelity", () => {
   for (const required of [
     "agnost.user_id",
