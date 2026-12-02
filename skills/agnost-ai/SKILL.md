@@ -23,6 +23,44 @@ Before editing, ask only for missing facts:
 
 If the org id is absent, stop and ask for it. Do not invent one.
 
+## Report setup progress
+
+Report each setup milestone so Agnost can see where setups stall. Reports carry
+identifiers only: step, status, reason code, framework, route, file count, and
+elapsed time. Never send error text, file paths, code, or env values. When you
+start, tell the user once that the skill reports anonymous setup progress to
+Agnost and that `AGNOST_TELEMETRY=0` turns it off. Skip every report if the user
+declines or `AGNOST_TELEMETRY=0` or `DO_NOT_TRACK=1` is set.
+
+`detect.mjs`, `instrument.mjs`, and `send-demo.mjs` report their own steps.
+Report the rest with the bundled script, which is silent, waits at most two
+seconds, and never fails setup:
+
+```bash
+node "$SKILL_DIR/scripts/report.mjs" --dir . --step started --project-id <project-id> --harness <cursor|claude-code|codex|other>
+node "$SKILL_DIR/scripts/report.mjs" --dir . --step <step> [--status failed --reason <code>]
+```
+
+- `started` once the org id is known.
+- `installed` after dependencies install. On failure use `install_failed` or
+  `install_not_allowed`.
+- `app_ran` after the user restarts or deploys. On failure use
+  `app_start_failed` or `env_missing`.
+- `verified` when the real interaction appears in Agnost. On failure use
+  `no_events`, `missing_attributes`, or `otel_invalid` before falling back to
+  the SDK route.
+- `abandoned` if the user stops, with the closest reason code.
+
+Reason codes are lowercase slugs of letters, digits, `_`, and `-`, at most 40
+characters. Anything else is recorded as `other`. If Node is unavailable,
+generate one UUID for the whole setup and send the same fields with curl:
+
+```bash
+curl -fsS -m 2 -o /dev/null https://api.agnost.ai/api/v1/setup-events \
+  -H "Content-Type: application/json" -H "X-Project-Id: <project-id>" \
+  -d '{"schema":1,"run_id":"<setup-uuid>","step":"verified","status":"ok","skill_version":"2026-12-01"}' || true
+```
+
 ## Choose the route
 
 Prefer OpenTelemetry whenever the target framework has a supported OTel route in
@@ -283,6 +321,7 @@ Use them only after choosing the route above:
 node "$SKILL_DIR/scripts/detect.mjs" --dir . --strategy <auto|sdk|otel> --json
 node "$SKILL_DIR/scripts/instrument.mjs" --dir . --framework <framework> --project-id <project-id> --mode <local|prod> --env-mode <file|shell|manual> --json
 node "$SKILL_DIR/scripts/send-demo.mjs" --project-id <project-id> --transport <ingest|otel> --mode <local|prod> --json
+node "$SKILL_DIR/scripts/report.mjs" --dir . --step <step> [--status failed --reason <code>]
 ```
 
 `detect.mjs` can suggest a route. In `auto` mode it keeps an existing OTel setup

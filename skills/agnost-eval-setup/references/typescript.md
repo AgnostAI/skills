@@ -76,7 +76,10 @@ await runExperiment<RowInput>({
 - Top-level `await` needs an ES module. In a CommonJS project, name the file
   `experiment.mts`, or drop the `await`: `runExperiment` sets the exit code
   either way.
-- Rows run one at a time, in order.
+- Rows run one at a time, in order, by default. For a slow agent, pass
+  `--concurrency <n>` (or `concurrency: n`) to run up to n rows at once; results
+  keep dataset order. Only raise it when the agent is safe to run side by side
+  and its model rate limits allow it.
 
 ## Read every answer
 

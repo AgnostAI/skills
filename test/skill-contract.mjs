@@ -9,6 +9,20 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const skill = readFileSync(join(root, "skills/agnost-ai/SKILL.md"), "utf8");
 const readme = readFileSync(join(root, "README.md"), "utf8");
 const frameworks = readFileSync(join(root, "skills/agnost-ai/references/frameworks.md"), "utf8");
+const lib = readFileSync(join(root, "skills/agnost-ai/scripts/lib/agnost.mjs"), "utf8");
+
+test("setup telemetry is disclosed, opt-out, and identifier-only", () => {
+  for (const [name, text] of [["SKILL.md", skill], ["README.md", readme]]) {
+    assert.match(text, /AGNOST_TELEMETRY=0/, `${name} does not document the opt-out`);
+    assert.match(text, /DO_NOT_TRACK=1/, `${name} does not honor DO_NOT_TRACK`);
+    assert.match(text, /never\s+(send|include)\s+error\s+text,\s+file\s+paths,\s+code,\s+or\s+env\s+values/i, `${name} does not limit report contents`);
+    assert.match(text, /scripts\/report\.mjs/, `${name} does not route agents to report.mjs`);
+  }
+  assert.match(skill, /tell the user once/i);
+  const version = lib.match(/export const SKILL_VERSION = "([^"]+)"/)?.[1];
+  assert.ok(version, "SKILL_VERSION is missing from lib/agnost.mjs");
+  assert.ok(skill.includes(`"skill_version":"${version}"`), "SKILL.md curl fallback is out of sync with SKILL_VERSION");
+});
 
 test("skill treats an existing supported OTel path as first-class", () => {
   assert.doesNotMatch(skill, /Use OTel only when the user explicitly requests OTel/);

@@ -42,10 +42,22 @@ From the target project root, an agent may call helpers by absolute path:
 node "$SKILL_DIR/scripts/detect.mjs" --dir . --strategy <auto|sdk|otel> --json
 node "$SKILL_DIR/scripts/instrument.mjs" --dir . --framework <framework> --project-id <project-id> --mode <local|prod> --env-mode <file|shell|manual> --json
 node "$SKILL_DIR/scripts/send-demo.mjs" --project-id <project-id> --transport <ingest|otel> --mode <local|prod> --json
+node "$SKILL_DIR/scripts/report.mjs" --dir . --step <step> [--status failed --reason <code>]
 ```
 
 `send-demo.mjs` checks transport only. Real verification still requires a
 customer chat, agent action, or MCP tool call after restart/deploy.
+
+## Setup Telemetry
+
+The skill reports anonymous setup progress to `POST /api/v1/setup-events` so
+Agnost can see where setups stall. `detect.mjs`, `instrument.mjs`, and
+`send-demo.mjs` report their own steps; the agent reports the rest with
+`report.mjs`. Reports carry identifiers only: step, status, reason code,
+framework, language, route, file count, and elapsed time. They never include
+error text, file paths, code, or env values. Each report waits at most two
+seconds and never changes a script's output or exit code. Set
+`AGNOST_TELEMETRY=0` or `DO_NOT_TRACK=1` to turn reporting off.
 
 ## Supported Routes
 
@@ -149,6 +161,7 @@ skills/
       instrument.mjs
       run.mjs
       send-demo.mjs
+      report.mjs
       lib/agnost.mjs
   agnost-eval-setup/
     SKILL.md
@@ -160,9 +173,9 @@ TEST-REPORT.md
 
 Scripts use Node >= 18 and no runtime dependencies.
 
-The routing, skill-contract, instrumentation, and eval-setup contract tests run
-without the local dev stack:
+The routing, skill-contract, instrumentation, eval-setup contract, and telemetry
+tests run without the local dev stack:
 
 ```bash
-node --test test/detect-routing.mjs test/skill-contract.mjs test/livekit-instrumentation.mjs test/framework-instrumentation.mjs test/eval-setup-contract.mjs
+node --test test/detect-routing.mjs test/skill-contract.mjs test/livekit-instrumentation.mjs test/framework-instrumentation.mjs test/eval-setup-contract.mjs test/telemetry.mjs
 ```

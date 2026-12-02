@@ -15,6 +15,7 @@ SKILL="${AGNOST_SKILL_DIR:-$PKG/skills/agnost-ai}"
 SB="$PKG/test/sandboxes"
 ING="${AGNOST_INGEST_URL:-http://localhost:8090}"
 OTL="${AGNOST_OTEL_URL:-http://localhost:8000}"
+export AGNOST_TELEMETRY=0
 mkdir -p "$SB"
 
 [ -f "$SKILL/scripts/detect.mjs" ] || { echo "skill not found at $SKILL"; exit 1; }

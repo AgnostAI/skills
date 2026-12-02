@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const instrumentScript = join(root, "skills/agnost-ai/scripts/instrument.mjs");
 const projectId = "22222222-2222-4222-8222-222222222222";
+process.env.AGNOST_TELEMETRY = "0";
 
 function instrument(dir, framework) {
   return JSON.parse(execFileSync(process.execPath, [

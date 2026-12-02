@@ -68,7 +68,10 @@ if __name__ == "__main__":
 - Call `run_experiment` from synchronous code, such as the bottom of the
   script, never from inside `asyncio.run` or a running event loop. It doesn't
   work in a notebook.
-- Rows run one at a time, in order.
+- Rows run one at a time, in order, by default. For a slow agent, pass
+  `--concurrency <n>` (or `concurrency=n`) to run up to n rows at once; results
+  keep dataset order. Only raise it when the agent is safe to run side by side
+  and its model rate limits allow it.
 
 ## Read every answer
 

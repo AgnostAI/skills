@@ -6,7 +6,7 @@
 // Usage:
 //   node send-demo.mjs --project-id <id> [--transport ingest|otel] [--mode local|prod]
 //                       [--agent <name>] [--session <id>] [--json]
-import { endpointsFor, resolveProjectId, captureSession, captureEvent, sendOtlpTrace } from "./lib/agnost.mjs";
+import { endpointsFor, resolveProjectId, captureSession, captureEvent, sendOtlpTrace, reportStepSync } from "./lib/agnost.mjs";
 import { randomUUID } from "node:crypto";
 
 function arg(name, def) {
@@ -22,10 +22,10 @@ const mode = arg("mode", "local");
 const agent = arg("agent", "agnost-ai-skill-setup-event");
 const session = arg("session", `setup-${randomUUID().slice(0, 8)}`);
 
-if (!["ingest", "otel"].includes(transport)) fail("--transport must be ingest or otel");
-if (!["local", "prod"].includes(mode)) fail("--mode must be local or prod");
+if (!["ingest", "otel"].includes(transport)) fail("--transport must be ingest or otel", "invalid_args");
+if (!["local", "prod"].includes(mode)) fail("--mode must be local or prod", "invalid_args");
 if (!projectId) {
-  fail("no org id. Run provision.mjs first or pass --project-id.");
+  fail("no org id. Run provision.mjs first or pass --project-id.", "missing_project_id");
 }
 
 const eps = endpointsFor(mode);
@@ -80,9 +80,16 @@ else {
   console.log(`  org:      ${projectId}`);
   console.log(`  session:  ${session}`);
 }
+reportStepSync({
+  step: "demo_sent",
+  status: ok ? "ok" : "failed",
+  reason: ok ? undefined : "demo_rejected",
+  route: transport === "otel" ? "otel" : "sdk",
+}, { projectId });
 process.exit(ok ? 0 : 1);
 
-function fail(message) {
+function fail(message, reason = "other") {
   console.error(`error: ${message}`);
+  reportStepSync({ step: "demo_sent", status: "failed", reason }, { projectId });
   process.exit(2);
 }

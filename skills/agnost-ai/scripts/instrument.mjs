@@ -14,7 +14,7 @@
 //   - langchain-ts/langchain-py: add OTLP dependency/env setup; source wiring remains recipe-driven.
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { endpointsFor, readConfig, resolveProjectId } from "./lib/agnost.mjs";
+import { endpointsFor, readConfig, reportStepSync, resolveProjectId, setupRouteFor } from "./lib/agnost.mjs";
 
 function arg(name, def = null) {
   const canonical = process.argv.indexOf(`--${name}`);
@@ -34,10 +34,10 @@ const projectId = resolveProjectId({ projectId: arg("project-id", null), dir });
 const envMode = arg("env-mode", process.env.AGNOST_ENV_MODE || "file");
 const jsonOut = flag("json");
 
-if (!projectId) fail("no org id. Run provision.mjs first or pass --project-id.");
-if (!framework) fail("no framework. Run detect.mjs first and pass --framework <name>.");
-if (!["local", "prod"].includes(mode)) fail("--mode must be local or prod");
-if (!["file", "shell", "manual"].includes(envMode)) fail("--env-mode must be file, shell, or manual");
+if (!projectId) fail("no org id. Run provision.mjs first or pass --project-id.", "missing_project_id");
+if (!framework) fail("no framework. Run detect.mjs first and pass --framework <name>.", "missing_framework");
+if (!["local", "prod"].includes(mode)) fail("--mode must be local or prod", "invalid_args");
+if (!["file", "shell", "manual"].includes(envMode)) fail("--env-mode must be file, shell, or manual", "invalid_args");
 
 const result = {
   ok: true,
@@ -157,10 +157,16 @@ if (framework === "mcp-ts") {
   configureLangSmithPythonEnv();
   result.warnings.push("langchain-py dependency/env added; enable LangSmith OTel mode before importing or constructing LangChain objects");
 } else {
-  fail(`framework '${framework}' is not in the public automation slice yet`);
+  fail(`framework '${framework}' is not in the public automation slice yet`, "unsupported_framework");
 }
 
 print(result);
+reportStepSync({
+  step: "instrumented",
+  framework,
+  route: setupRouteFor(framework),
+  files_changed: result.filesChanged.length,
+}, { dir, projectId });
 
 function addPackageDependencies(deps) {
   const { path, pkg } = readPackageJson();
@@ -452,7 +458,7 @@ function readPackageJson() {
   const path = join(dir, "package.json");
   const pkg = readJson(path);
   if (!pkg || typeof pkg !== "object" || Array.isArray(pkg)) {
-    fail(`package.json not found or invalid at ${path}`);
+    fail(`package.json not found or invalid at ${path}`, "invalid_package_json");
   }
   return { path, pkg };
 }
@@ -693,11 +699,11 @@ function patchMcpTypeScript() {
     const text = readFileSync(path, "utf8");
     return /@modelcontextprotocol\/sdk\/server\//.test(text) && /\bnew\s+(Server|McpServer)(?:<[^>\n]+>)?\s*\(/.test(text);
   });
-  if (candidates.length === 0) fail("could not find a TypeScript MCP server file to patch");
+  if (candidates.length === 0) fail("could not find a TypeScript MCP server file to patch", "mcp_server_not_found");
 
   const patchable = candidates.filter((path) => /^\s*import\s/m.test(readFileSync(path, "utf8")));
   if (patchable.length === 0) {
-    fail("detected MCP server files use CommonJS; automatic CommonJS MCP rewrites are not enabled");
+    fail("detected MCP server files use CommonJS; automatic CommonJS MCP rewrites are not enabled", "commonjs_mcp_server");
   }
 
   const ranked = patchable
@@ -711,10 +717,10 @@ function patchMcpTypeScript() {
   }
 
   const match = text.match(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*new\s+(?:Server|McpServer)(?:<[^>\n]+>)?\s*\(/);
-  if (!match || match.index === undefined) fail(`could not find an assigned MCP server in ${relative(dir, target)}`);
+  if (!match || match.index === undefined) fail(`could not find an assigned MCP server in ${relative(dir, target)}`, "mcp_server_not_found");
 
   const statementEnd = findStatementEnd(text, match.index);
-  if (statementEnd === -1) fail(`could not find the end of the MCP server declaration in ${relative(dir, target)}`);
+  if (statementEnd === -1) fail(`could not find the end of the MCP server declaration in ${relative(dir, target)}`, "mcp_server_not_found");
 
   const serverVar = match[1];
   const envVar = uniqueName(text, "agnostEnv");
@@ -942,8 +948,9 @@ function referenceFor(name) {
   }[name] || "references/frameworks.md";
 }
 
-function fail(message) {
+function fail(message, reason = "other") {
   print({ ok: false, error: message });
+  reportStepSync({ step: "instrumented", status: "failed", reason, framework }, { dir, projectId });
   process.exit(1);
 }
 

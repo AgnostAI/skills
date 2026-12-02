@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const detectScript = join(root, "skills/agnost-ai/scripts/detect.mjs");
+process.env.AGNOST_TELEMETRY = "0";
 
 const cases = [
   {

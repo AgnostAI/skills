@@ -6,6 +6,7 @@
 // Usage: node detect.mjs [--dir <path>] [--strategy auto|sdk|otel] [--json]
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { reportStepSync, setupRouteFor } from "./lib/agnost.mjs";
 
 function arg(name, def) {
   const i = process.argv.indexOf(`--${name}`);
@@ -15,7 +16,7 @@ function arg(name, def) {
 const dir = arg("dir", process.cwd());
 const strategy = arg("strategy", process.env.AGNOST_STRATEGY || "auto");
 const jsonOut = process.argv.includes("--json");
-if (!["auto", "sdk", "otel"].includes(strategy)) fail("--strategy must be auto, sdk, or otel");
+if (!["auto", "sdk", "otel"].includes(strategy)) fail("--strategy must be auto, sdk, or otel", "invalid_args");
 
 function readJson(p) {
   try {
@@ -36,13 +37,13 @@ function classify() {
   if (pkg) {
     const candidates = workspaceCandidates(dir);
     if (isWorkspaceRoot(pkg, dir) && candidates.length > 0) {
-      fail(`monorepo root detected; rerun with --dir <target>. candidates: ${candidates.join(", ")}`);
+      fail(`monorepo root detected; rerun with --dir <target>. candidates: ${candidates.join(", ")}`, "monorepo_root");
     }
     const deps = dependencyMap(pkg);
     const otelRoute = nodeOtelRoute(deps);
     if (strategy === "otel") {
       if (otelRoute) return otelRoute;
-      fail("no supported OTel framework found in package.json; rerun with --strategy sdk to use the Agnost SDK path");
+      fail("no supported OTel framework found in package.json; rerun with --strategy sdk to use the Agnost SDK path", "no_otel_framework");
     }
     if (strategy === "auto" && otelRoute && hasNodeOtelDependencies(deps)) {
       return {
@@ -66,7 +67,7 @@ function classify() {
     const otelRoute = pythonOtelRoute(py);
     if (strategy === "otel") {
       if (otelRoute) return otelRoute;
-      fail("no supported Python OTel framework found; rerun with --strategy sdk to use the Agnost SDK path");
+      fail("no supported Python OTel framework found; rerun with --strategy sdk to use the Agnost SDK path", "no_otel_framework");
     }
     if (strategy === "auto" && otelRoute && hasPythonOtelDependencies(py)) {
       return {
@@ -85,7 +86,7 @@ function classify() {
     return rec("conversation-py", "python", "ingest", "Generic Python app via the `agnost` Conversation SDK");
   }
 
-  fail("no supported Node/TypeScript or Python project found");
+  fail("no supported Node/TypeScript or Python project found", "no_project_found");
 }
 
 function rec(framework, language, transport, reason) {
@@ -271,9 +272,16 @@ else {
   console.log(`transport:  ${result.transport} (${result.orgHeader})`);
   console.log(`reason:     ${result.reason}`);
 }
+reportStepSync({
+  step: "detected",
+  framework: result.framework,
+  language: result.language,
+  route: setupRouteFor(result.framework),
+}, { dir });
 
-function fail(message) {
+function fail(message, reason = "other") {
   if (jsonOut) console.log(JSON.stringify({ ok: false, error: message }));
   else console.error(`error: ${message}`);
+  reportStepSync({ step: "detected", status: "failed", reason }, { dir });
   process.exit(1);
 }

@@ -23,7 +23,7 @@ The public skill must prove the agent workflow:
 Local verification should use:
 
 ```bash
-node --test test/detect-routing.mjs test/skill-contract.mjs test/livekit-instrumentation.mjs
+node --test test/detect-routing.mjs test/skill-contract.mjs test/framework-instrumentation.mjs test/livekit-instrumentation.mjs test/telemetry.mjs
 bash test/run-sandboxes.sh
 ```
 
