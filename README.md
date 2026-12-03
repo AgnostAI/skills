@@ -136,9 +136,10 @@ Prod integrations require the real dashboard org id.
 
 Sets up Agnost experiments on a customer's own agent. An Agnost experiment
 pairs a dataset with evaluators; the `agnost-evals` package (npm and PyPI) runs
-the customer's agent on each dataset row and reports each answer to Agnost,
-which scores it. The skill guides an agent to find the real agent entry point,
-write the adapter that runs it on one row, check the adapter on a local rows
+the customer's agent on each dataset row and reports each answer and the agent's
+trace to Agnost, which scores them. The skill guides an agent to find the real
+agent entry point, write the adapter that runs it on one row and returns its
+answer and trace, check the adapter on a local rows
 file, and hand over the `--experiment-id` command for local or CI runs.
 
 ```bash

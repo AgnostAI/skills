@@ -58,7 +58,7 @@ test("the adapter rules keep rows isolated, honest, and cancellable", () => {
     "A fresh agent per row",
     "Don't derive a thread or session ID from the row ID",
     "The production agent",
-    "Return the final answer only",
+    "Return the final answer and the agent's trace",
     "Let failures throw",
     "Pass cancellation through",
     "Load config like the app; no secrets in code",
@@ -74,6 +74,21 @@ test("the adapter rules keep rows isolated, honest, and cancellable", () => {
   assert.match(shape, /Keep expected answers, grading notes, and labels out of both `input` and\s+`metadata`/);
   assert.match(shape, /never pass the whole object to the agent/);
   assert.match(section(skill, "### 5. Write a starter rows file"), /an\s+agent that answers "not found" to every row still exits 0/);
+});
+
+test("the adapter sends the framework's own trace with the final answer", () => {
+  const rules = section(skill, "### 4. Write the adapter and the experiment script");
+  assert.match(rules, /Don't build, filter, or reshape it/);
+  assert.match(rules, /Never return logs/);
+  assert.match(section(skill, "### 6. Run the rows file until every row answers"), /trace not sent/);
+  assert.match(section(skill, "## Side effects"), /stored in Agnost and\s+given to every LLM judge/);
+  assert.match(section(typescript, "## Experiment script"), /return \{ message: reply\.text, trace: reply\.messages \};/);
+  assert.match(python, /return \{"message": reply\.text, "trace": reply\.messages\}/);
+  for (const text of [typescript, python]) {
+    assert.match(section(text, "## The trace"), /exactly the keys `message` and `trace`/);
+    assert.match(section(text, "## What each row records"), /262,144 bytes/);
+    assert.match(section(text, "## Adapter shapes"), /trace:|"trace":/);
+  }
 });
 
 test("the references load config before app code and show full answers", () => {
@@ -94,10 +109,13 @@ test("the references load config before app code and show full answers", () => {
 test("exit codes and the meaning of 0 match the package", () => {
   for (const text of [typescript, python]) {
     const table = section(text, "## Exit codes");
-    assert.match(table, /\| `0` \| Every row answered \|/);
+    assert.match(table, /\| `0` \| Every row answered, and the run's verdict passed or there is none \|/);
     assert.match(table, /\| `1` \| At least one row failed \|/);
     assert.match(table, /\| `2` \| The run couldn't start, a response couldn't be reported to Agnost, or the run was cancelled \|/);
+    assert.match(table, /\| `3` \| The run's verdict failed \|/);
+    assert.match(table, /\| `4` \| The run's verdict is inconclusive, or scoring didn't finish before the SDK stopped waiting \|/);
   }
+  assert.match(section(skill, "### 7. Hand over the experiment command"), /a failed verdict exits `3`/);
   assert.match(skill, /Exit code 0 means every row\s+produced an answer, not that the answers are good/);
 });
 

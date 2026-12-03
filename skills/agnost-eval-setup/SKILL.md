@@ -7,13 +7,14 @@ description: USE to set up Agnost AI experiments (evals) in a customer's TypeScr
 
 An Agnost experiment pairs a dataset of rows with evaluators. The
 `agnost-evals` package runs the customer's own agent on each row, on their
-machine or in CI, and reports each answer to Agnost, which scores it. The agent
-only ever sees a row's `input`, never its expected output.
+machine or in CI, and reports each answer and the agent's trace to Agnost,
+which scores them. The agent only ever sees a row's `input`, never its expected
+output.
 
 The one piece of code to write is the **adapter**: a function that takes one
 row's `input`, builds the agent for it, runs it, and returns the agent's final
-answer. Fetching rows, timeouts, retries, reporting, printing, and exit codes
-are the package's job; don't reimplement any of them.
+answer with its trace. Fetching rows, timeouts, retries, reporting, printing,
+and exit codes are the package's job; don't reimplement any of them.
 
 Work from the target repo root. Before writing code, read the reference for the
 agent's language:
@@ -131,9 +132,14 @@ Rules for the adapter:
   caches, singletons, or shared stores that tools write to: they carry state
   across rows even when the agent is new.
 - **The production agent.** Same entry point, model, prompts, and tools.
-- **Return the final answer only**: the text the user would see, as a string.
-  Return structured JSON only when the experiment's evaluators expect it. Never
-  return logs, traces, or the whole message list.
+- **Return the final answer and the agent's trace** as `{ message, trace }`.
+  `message` is the text the user would see, as a string; make it structured
+  JSON only when the experiment's evaluators expect it. `trace` is the agent's
+  whole run as the framework already records it: every model turn, tool call,
+  and tool result, such as LangGraph's `messages` or the OpenAI Agents SDK's run
+  history. Don't build, filter, or reshape it; evaluators read the framework's
+  own format. Never return logs. When the agent keeps no record of its run, such
+  as a server that returns only the reply, return the text alone.
 - **Let failures throw.** Don't catch an error and return its message: a thrown
   error is recorded as the row's error, while a returned message is scored as
   an answer.
@@ -183,6 +189,11 @@ start of each row's answer or error, then exits with:
 - `2`: the run couldn't start, such as a bad rows file or conflicting flags, or
   it was cancelled. The message names the problem.
 
+Check each row's trace in the same printout: it should hold the whole run, from
+the row's input through every tool call and result to the final answer. A
+`trace not sent` line under a row means its trace was over the size limit or
+couldn't be converted to JSON; the reference says what to do.
+
 Stop when every row answers with what a user would see. If an answer is wrong
 because the agent itself gets it wrong, that's what the experiment measures:
 report it to the user instead of changing the agent to pass.
@@ -198,9 +209,12 @@ npx tsx evals/experiment.ts --experiment-id <experiment-id>
 
 Run it yourself only when the user asks and provides the key and the experiment
 ID. Each command starts a new run in Agnost: the rows come from the
-experiment's dataset, each answer is reported as soon as its row finishes, and
-Agnost scores the answers with the experiment's evaluators. The scores appear
-in the Agnost dashboard; the command doesn't wait for them.
+experiment's dataset, each answer and trace is reported as soon as its row
+finishes, and Agnost scores them with the experiment's evaluators. The command
+waits up to 10 minutes for the scores and prints them; they also appear in the
+Agnost dashboard. Scores change the exit code only when the experiment has a
+pass threshold or an evaluator has a minimum: a failed verdict exits `3`, and an
+inconclusive verdict, or scoring that didn't finish in time, exits `4`.
 
 The API key and the experiment must come from the same Agnost project. When
 the user works with an Agnost environment other than the default, set
@@ -220,11 +234,15 @@ run, check what the agent's tools do:
   account, or be stubbed in the experiment script. Ask the user which.
 - Use the user's development model keys unless they say otherwise. Every run
   spends model tokens on every row.
+- Each row's trace, including what its tools returned, is stored in Agnost and
+  given to every LLM judge. Tell the user, and run the agent against test data
+  rather than real customer records.
 
 ## Done when
 
 - `evals/` holds the experiment script with the adapter, and the rows file.
-- The rows-file run exits 0, and every answer is what a user would see.
+- The rows-file run exits 0, every answer is what a user would see, and every
+  row's trace holds the agent's whole run.
 - The user has the `--experiment-id` command, knows it needs `AGNOST_API_KEY`,
   and knows the dataset's row inputs must match the shape the adapter accepts.
 - The user knows what you found about the agent's side effects and about rows
