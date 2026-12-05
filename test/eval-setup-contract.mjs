@@ -163,8 +163,9 @@ test("setup test cases are aimed at the checks, carry their source, and are chec
 test("setup builds the evaluators from the test cases and leaves the first run to the person", () => {
   const build = section(skill, "### 8. Build the evaluators");
   assert.match(build, /POST \/experiments\/<id>\/setup\/build/);
-  assert.match(build, /\{"tools": \[\.\.\.\]\}/);
-  assert.match(build, /no `tools` when the agent has none/);
+  assert.match(build, /\{"tools": \[\.\.\.\], "language": "python", "command": "python -m evals\.experiment"\}/);
+  assert.match(build, /"typescript".*"npx tsx evals\/experiment\.ts"/);
+  assert.match(build, /no `tools` when\s+the agent has none/);
   assert.match(build, /202/);
   assert.match(build, /409/);
   assert.match(build, /don't start a run/);

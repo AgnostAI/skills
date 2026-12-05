@@ -4,11 +4,18 @@ Public agent skills for Agnost AI:
 
 | Skill | What it's for |
 | --- | --- |
+| [`agnost-analytics`](skills/agnost-analytics/SKILL.md) | Answers AI-agent analytics questions through the connected Agnost MCP, including conversation topics, user needs, interesting conversations and tool failures |
 | [`agnost-ai`](skills/agnost-ai/SKILL.md) | Adds Agnost AI analytics to Python and TypeScript customer apps |
 | [`agnost-eval-setup`](skills/agnost-eval-setup/SKILL.md) | Sets up Agnost experiments (evals) on a customer's own Python or TypeScript agent with the `agnost-evals` package |
 
 Most of this README covers `agnost-ai`; see
-[agnost-eval-setup](#agnost-eval-setup) for the other skill.
+[agnost-eval-setup](#agnost-eval-setup) for experiment setup.
+
+For analysis of existing data, install `npx skills add AgnostAI/skills --skill agnost-analytics`
+and connect the hosted MCP at `https://mcp.agnost.ai/mcp`. The analytics skill is also
+served as an MCP resource at `skill://agnost-analytics/SKILL.md`; resource support
+does not itself imply automatic skill activation. It is separate from the
+`agnost-ai` instrumentation workflow.
 
 ## Skill Route
 
