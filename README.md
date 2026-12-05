@@ -142,12 +142,19 @@ agent entry point, write the adapter that runs it on one row and returns its
 answer and trace, check the adapter on a local rows
 file, and hand over the `--experiment-id` command for local or CI runs.
 
+Given a setup prompt from the Agnost dashboard, it also reads the experiment's
+checks over the Agnost API, drafts test cases aimed at them (or imports the
+repo's existing evals), uploads them to the experiment's dataset, and asks
+Agnost to build one evaluator per check. It doesn't start a run: the person
+reviews the evaluators in the dashboard and runs the experiment from there.
+The API calls are in `references/setup-api.md`.
+
 ```bash
 npx skills add AgnostAI/skills --skill agnost-eval-setup
 ```
 
 The skill has no scripts: the adapter is the only code it writes, and the
-`agnost-evals` package does the rest.
+`agnost-evals` package and Agnost's API do the rest.
 
 ## Skill Contents
 
@@ -168,6 +175,7 @@ skills/
     SKILL.md
     references/typescript.md
     references/python.md
+    references/setup-api.md
 README.md
 TEST-REPORT.md
 ```

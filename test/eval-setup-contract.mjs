@@ -10,6 +10,7 @@ const dir = join(root, "skills/agnost-eval-setup");
 const skill = readFileSync(join(dir, "SKILL.md"), "utf8");
 const typescript = readFileSync(join(dir, "references/typescript.md"), "utf8");
 const python = readFileSync(join(dir, "references/python.md"), "utf8");
+const setupApi = readFileSync(join(dir, "references/setup-api.md"), "utf8");
 const readme = readFileSync(join(root, "README.md"), "utf8");
 
 function frontmatter(text) {
@@ -37,19 +38,23 @@ test("the manifest names the skill and says when to use it", () => {
   assert.ok(skill.split("\n").length < 500, "SKILL.md should stay under 500 lines");
 });
 
-test("SKILL.md routes to a reference for each language", () => {
+test("SKILL.md routes to a reference for each language and for the setup API", () => {
   assert.match(skill, /`references\/typescript\.md`/);
   assert.match(skill, /`references\/python\.md`/);
-  assert.deepEqual(readdirSync(join(dir, "references")).sort(), ["python.md", "typescript.md"]);
+  assert.match(skill, /`references\/setup-api\.md`/);
+  assert.deepEqual(readdirSync(join(dir, "references")).sort(), ["python.md", "setup-api.md", "typescript.md"]);
 });
 
 test("the adapter is checked on a rows file before the experiment command is handed over", () => {
   const rowsFile = skill.indexOf("### 6. Run the rows file until every row answers");
-  const handOver = skill.indexOf("### 7. Hand over the experiment command");
-  assert.ok(rowsFile > 0 && handOver > rowsFile, "the rows-file check must come before the hand-off");
+  const upload = skill.indexOf("### 7. Upload the test cases");
+  const build = skill.indexOf("### 8. Build the evaluators");
+  const handOver = skill.indexOf("### 9. Hand over the experiment command");
+  assert.ok(rowsFile > 0 && upload > rowsFile, "the rows-file check must come before the upload");
+  assert.ok(build > upload && handOver > build, "the build must follow the upload and precede the hand-off");
   assert.match(section(skill, "### 6. Run the rows file until every row answers"), /sends nothing to Agnost/);
-  assert.match(section(skill, "## Ask first"), /Don't ask for the Agnost API key or the experiment ID until the hand-off/);
-  assert.match(section(skill, "### 7. Hand over the experiment command"), /Run it yourself only when the user asks/);
+  assert.match(section(skill, "## Ask first"), /Without a setup, don't ask for the Agnost API key or the experiment ID\s+until the hand-off/);
+  assert.match(section(skill, "### 9. Hand over the experiment command"), /run it yourself only when the user asks/);
 });
 
 test("the adapter rules keep rows isolated, honest, and cancellable", () => {
@@ -73,7 +78,7 @@ test("the adapter rules keep rows isolated, honest, and cancellable", () => {
   const shape = section(skill, "### 2. Settle the row input shape");
   assert.match(shape, /Keep expected answers, grading notes, and labels out of both `input` and\s+`metadata`/);
   assert.match(shape, /never pass the whole object to the agent/);
-  assert.match(section(skill, "### 5. Write a starter rows file"), /an\s+agent that answers "not found" to every row still exits 0/);
+  assert.match(section(skill, "### 5. Write the rows file"), /an\s+agent that answers "not found" to every row still exits 0/);
 });
 
 test("the adapter sends the framework's own trace with the final answer", () => {
@@ -115,8 +120,80 @@ test("exit codes and the meaning of 0 match the package", () => {
     assert.match(table, /\| `3` \| The run's verdict failed \|/);
     assert.match(table, /\| `4` \| The run's verdict is inconclusive, or scoring didn't finish before the SDK stopped waiting \|/);
   }
-  assert.match(section(skill, "### 7. Hand over the experiment command"), /a failed verdict exits `3`/);
+  assert.match(section(skill, "### 9. Hand over the experiment command"), /a failed verdict exits `3`/);
   assert.match(skill, /Exit code 0 means every row\s+produced an answer, not that the answers are good/);
+});
+
+test("a setup prompt reads the experiment's setup first, and no setup keeps the old flow", () => {
+  const read = section(skill, "### 0. Read the experiment's setup");
+  assert.match(read, /`setup` is `null`/);
+  assert.match(read, /skip\s+steps 0, 7, and 8/);
+  for (const mode of ["guided", "auto", "import"]) assert.ok(read.includes(`\`${mode}\``), `step 0 doesn't name mode ${mode}`);
+  for (const field of ["checks", "examples", "dataset_id"]) assert.ok(read.includes(`\`${field}\``), `step 0 doesn't read ${field}`);
+  assert.match(read, /ask before uploading more test cases or building again/);
+});
+
+test("the skill reports no setup progress", () => {
+  for (const [file, text] of [["SKILL.md", skill], ["setup-api.md", setupApi], ["README.md", readme]]) {
+    assert.doesNotMatch(text, /setup\/progress|Report progress|reports its\s+progress/, `${file} still reports setup progress`);
+    for (const step of ["found_agent", "input_shape", "wrote_files", "drafted_cases", "ran_agent"]) {
+      assert.ok(!text.includes(step), `${file} still names progress step ${step}`);
+    }
+  }
+});
+
+test("setup test cases are aimed at the checks, carry their source, and are checked before upload", () => {
+  const rows = section(skill, "### 5. Write the rows file");
+  for (const field of ["`description`", "`input`", "`expected_output`", "`metadata.source`", "`check:<check id>`", "`flow:<name>`", "`import:<file>`"]) {
+    assert.ok(rows.includes(field), `rows section doesn't describe ${field}`);
+  }
+  assert.match(rows, /A good answer/);
+  assert.match(rows, /about 12 rows/);
+  assert.match(rows, /tempts the failure/);
+  assert.match(rows, /PUT \/experiments\/<id>\/setup/);
+  for (const source of ["promptfoo", "DeepEval", "Braintrust", "LangSmith", "pytest", "JSONL"]) {
+    assert.ok(rows.includes(source), `import mode doesn't look for ${source}`);
+  }
+  assert.match(rows, /what you\s+skipped/);
+  const upload = section(skill, "### 7. Upload the test cases");
+  assert.match(upload, /POST \/datasets\/<dataset_id>\/rows/);
+  assert.match(upload, /without the\s+local `id`/);
+});
+
+test("setup builds the evaluators from the test cases and leaves the first run to the person", () => {
+  const build = section(skill, "### 8. Build the evaluators");
+  assert.match(build, /POST \/experiments\/<id>\/setup\/build/);
+  assert.match(build, /\{"tools": \[\.\.\.\]\}/);
+  assert.match(build, /no `tools` when the agent has none/);
+  assert.match(build, /202/);
+  assert.match(build, /409/);
+  assert.match(build, /don't start a run/);
+  assert.match(section(skill, "### 1. Find the agent's entry point"), /names of the agent's tools/);
+  const handOver = section(skill, "### 9. Hand over the experiment command");
+  assert.match(handOver, /With a setup, don't run it/);
+  assert.match(handOver, /review the evaluators and test cases/);
+  assert.match(handOver, /"Try it\s+now"/);
+  const done = section(skill, "## Done when");
+  assert.match(done, /you started no run in Agnost/);
+  assert.match(done, /"Try it now"/);
+  for (const text of [skill, setupApi]) assert.doesNotMatch(text, /--no-wait/, "setup starts no run, so it never needs --no-wait");
+  assert.match(setupApi, /"tools":\[/);
+  assert.match(setupApi, /`setup\.error`/);
+});
+
+test("the setup API reference matches the SDK's base URL and key header", () => {
+  assert.match(setupApi, /\$\{AGNOST_ENDPOINT:-https:\/\/api\.agnost\.ai\}/);
+  assert.match(setupApi, /\/dashboard\/api/);
+  assert.match(setupApi, /x-api-key: \$AGNOST_API_KEY/);
+  assert.doesNotMatch(setupApi, /Authorization: Bearer/);
+  for (const call of [
+    "GET \"$API/experiments/$EXPERIMENT_ID\"",
+    "PUT \"$API/experiments/$EXPERIMENT_ID/setup\"",
+    "POST \"$API/datasets/$DATASET_ID/rows\"",
+    "POST \"$API/experiments/$EXPERIMENT_ID/setup/build\"",
+  ]) {
+    assert.ok(setupApi.includes(call.replace(/^(\w+) /, "-X $1 ")) || setupApi.includes(call.replace(/^GET /, "")), `missing call: ${call}`);
+  }
 });
 
 test("side effects are handled before the first run", () => {
@@ -162,7 +239,7 @@ test("the README lists the skill and its install command", () => {
 });
 
 test("nothing private ships in the public skill", () => {
-  for (const [file, text] of [["SKILL.md", skill], ["typescript.md", typescript], ["python.md", python]]) {
+  for (const [file, text] of [["SKILL.md", skill], ["typescript.md", typescript], ["python.md", python], ["setup-api.md", setupApi]]) {
     assert.doesNotMatch(text, /agnostai-internal|sdks\/evals|staging|localhost:\d+|127\.0\.0\.1/, `${file} mentions an internal path or host`);
     assert.doesNotMatch(text, /agnost_[0-9a-f]{32,}/, `${file} contains what looks like an API key`);
   }

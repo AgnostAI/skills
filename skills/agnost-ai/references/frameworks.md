@@ -267,34 +267,42 @@ env `BLAND_API_KEY`. The PyPI `blandai` package is a third-party wrapper.
 Official Agnost guide: https://docs.agnost.ai/cartesia
 
 Cartesia agents (Managed Agents and Line SDK agents) do not export OTLP. Attach
-a call webhook to the agent that points at the Agnost voice endpoint:
+a post-call webhook to the agent that points at the Agnost voice endpoint:
 
 ```text
 https://api.agnost.ai/api/voice/v1/webhooks/cartesia?project_id=<project-id-from-dashboard>&agent_name=<url-encoded-name>
 ```
 
-Playground: agent → Advanced → Context → Post-call webhooks → Add webhook
-(Name, URL, Authentication Secret; any secret, Agnost does not check it).
-Applies to new calls without Publish. API: `POST https://api.cartesia.ai/agents/webhooks`
-with `{"url", "secret", "display_name"}` (headers `X-API-Key`, `Cartesia-Version`),
-then attach the returned `id` to the agent as shown in
-https://docs.cartesia.ai/agents/webhooks.
+Playground: Webhooks page (Deployment in the sidebar) → Create webhook (URL,
+optional Name; the signing secret is not needed by Agnost) → open the webhook →
+Post-call webhook → Add agents → Save changes. Or agent → Advanced → Webhooks →
+Post-call webhook row → choose it → Publish. API:
+`POST https://api.cartesia.ai/v1/agents/webhooks` with `{"name", "url"}`
+(headers `X-API-Key`, `Cartesia-Version`), then
+`PATCH https://api.cartesia.ai/v1/agents/<agent-id>` with
+`{"config": {"event_webhook_id": "<id>"}}`. See
+https://docs.cartesia.ai/agents/webhooks. Never attach it as the pre-call
+(`initiation_webhook_id`) webhook.
 
-An agent has one webhook. If it already points at the user's own server, do
-not replace it; forward each delivery's JSON body to the Agnost URL unchanged.
+An agent has one post-call webhook. If it already points at the user's own
+server, do not replace it; forward each delivery's JSON body to the Agnost URL
+unchanged.
 
-Agnost captures each call from `call_completed` or `call_failed` (full call
-with per-turn `start_timestamp`/`end_timestamp` and `tool_calls`), only when
-the user spoke. `call_started`, `call_turn`, `post_call_analysis`, unknown
-types, and the docs' empty-transcript curl sample return `204`. Retries (up to
-3) are deduplicated per call for 24 h.
+Agnost captures each call from `call_ended` (call under `data`, summary at
+`data.analysis.summary`), or from legacy `call_completed` / `call_failed`
+(call under `call`), only when the user spoke. Legacy webhooks created with
+`POST /agents/webhooks` keep working unchanged. `call_started`, `call_turn`,
+`post_call_analysis`, unknown types, and calls with no user turn (such as
+Cartesia's failed-call sample) return `204`. Retries (up to 3 attempts) are
+deduplicated per call for 24 h.
 
 User ID: `dynamic_variables.user_id`, else `telephony_params.from` (inbound) /
 `to` (outbound) on phone calls, else the call ID. WebSocket and Preview calls
-have no number; tell the user to pass `user_id` in `dynamic_variables` when
-creating the WebSocket session or outbound call. Each tool call becomes a tool
-event (always marked successful; Cartesia reports no failure flag). The call
-summary is kept only if already on the finished call.
+have no number (`telephony_params` is `null` on `call_ended`); tell the user to
+pass `user_id` in `dynamic_variables` when creating the WebSocket session or
+outbound call. Each tool call becomes a tool event (always marked successful;
+Cartesia reports no failure flag). The call summary is kept only if already on
+the finished call.
 
 Gotcha: Cartesia stops hosting Line SDK agents on 2027-01-01; the same webhook
 works on Managed Agents.
