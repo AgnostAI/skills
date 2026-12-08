@@ -6,7 +6,7 @@ Public agent skills for Agnost AI:
 | --- | --- |
 | [`agnost-analytics`](skills/agnost-analytics/SKILL.md) | Answers AI-agent analytics questions through the connected Agnost MCP, including conversation topics, user needs, interesting conversations and tool failures |
 | [`agnost-ai`](skills/agnost-ai/SKILL.md) | Adds Agnost AI analytics to Python and TypeScript customer apps |
-| [`agnost-eval-setup`](skills/agnost-eval-setup/SKILL.md) | Sets up Agnost experiments (evals) on a customer's own Python or TypeScript agent with the `agnost-evals` package |
+| [`agnost-eval-setup`](skills/agnost-eval-setup/SKILL.md) | Sets up online evals and offline experiments from chat using logs or a Python/TypeScript agent codebase |
 
 Most of this README covers `agnost-ai`; see
 [agnost-eval-setup](#agnost-eval-setup) for experiment setup.
@@ -141,20 +141,21 @@ Prod integrations require the real dashboard org id.
 
 ## agnost-eval-setup
 
-Sets up Agnost experiments on a customer's own agent. An Agnost experiment
-pairs a dataset with evaluators; the `agnost-evals` package (npm and PyPI) runs
-the customer's agent on each dataset row and reports each answer and the agent's
-trace to Agnost, which scores them. The skill guides an agent to find the real
-agent entry point, write the adapter that runs it on one row and returns its
-answer and trace, check the adapter on a local rows
-file, and hand over the `--experiment-id` command for local or CI runs.
+Sets up online evals and offline experiments in chat using Agnost MCP. The
+skill derives proposed checks and cases from authorized logs or an accessible
+codebase, asks missing questions and calibration examples in the conversation,
+saves and tests evaluators, creates datasets, builds and reviews setup, and
+reads actual scores and reasons. It supports guided, auto, and import setup;
+the MCP and HTTP fallback calls are in `references/setup-api.md`.
 
-Given a setup prompt from the Agnost dashboard, it also reads the experiment's
-checks over the Agnost API, drafts test cases aimed at them (or imports the
-repo's existing evals), uploads them to the experiment's dataset, and asks
-Agnost to build one evaluator per check. It doesn't start a run: the person
-reviews the evaluators in the dashboard and runs the experiment from there.
-The API calls are in `references/setup-api.md`.
+For new agent executions, the skill finds the real Python or TypeScript entry
+point, writes an `agnost-evals` adapter, checks it locally, and runs the
+experiment in the coding client's terminal when authorized: MCP OAuth can start
+and report the run while the SDK executes local rows without an Agnost key.
+Alternatively, a standalone SDK remote run uses an `evals_run` key and starts
+its own run. The hosted MCP server cannot execute local code. With logs alone,
+recorded-output scoring is labeled explicitly and never presented as a rerun of
+changed code. Setup, evaluator review, results and baseline selection stay in chat.
 
 ```bash
 npx skills add AgnostAI/skills --skill agnost-eval-setup

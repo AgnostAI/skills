@@ -1,85 +1,132 @@
 ---
 name: agnost-eval-setup
-description: USE to set up Agnost AI experiments (evals) in a customer's TypeScript or Python agent repo with the agnost-evals package. Finds the agent's real entry point, writes the adapter that runs the agent on one dataset row, checks it locally on a rows file, and hands over the command that runs an Agnost experiment from the developer's machine or CI. Given an Agnost setup prompt, it also reads the experiment's checks, drafts or imports test cases aimed at them, uploads them, and asks Agnost to build the evaluators for the person to review. Use when the user wants to evaluate their agent on an Agnost dataset, run an Agnost experiment, follow an Agnost experiment setup prompt, write an agnost-evals adapter, or add Agnost evals to CI.
+description: USE to set up and run online evals or an Agnost experiment entirely from chat, using recorded logs or an accessible TypeScript or Python codebase. Configures and tests evaluators, creates datasets, calibrates checks with the user, and reviews results through Agnost MCP. For new agent executions, writes and checks an agnost-evals adapter and runs it in the coding client or CI. Use for live quality checks, datasets from logs, guided/auto/import experiment setup, offline comparisons, an agnost-evals adapter, or CI.
 ---
 
-# Agnost experiment setup
+# Agnost eval and experiment setup
 
 An Agnost experiment pairs a dataset of rows with evaluators. The
 `agnost-evals` package runs the customer's own agent on each row, on their
 machine or in CI, and reports each answer and the agent's trace to Agnost,
-which scores them. The agent only ever sees a row's `input`, never its expected
-output.
+which scores them. The agent receives a row's `input` and the metadata its
+adapter selects, never its expected output.
 
 The one piece of code to write is the **adapter**: a function that takes one
 row's `input`, builds the agent for it, runs it, and returns the agent's final
 answer with its trace. Fetching rows, timeouts, retries, reporting, printing,
 and exit codes are the package's job; don't reimplement any of them.
 
-An experiment created with the dashboard's setup flow starts with an empty
-dataset and no evaluators. It carries a `setup` instead: the **checks**, plain
-words for what the agent must get right, and the person's Fine or Flag answers
-to a few made-up exchanges. Its setup prompt names the experiment ID and the
-mode. Then you also write the test cases, upload them, and ask Agnost to build
-one evaluator per check (steps 0, 7, and 8). You don't run the experiment: the
-person reviews the evaluators in the dashboard and starts the first run there.
-
-Work from the target repo root. Before writing code, read the reference for the
-agent's language:
+A setup experiment starts with a dataset and `setup`: plain-words **checks**
+and the person's Fine or Flag answers to calibration examples. It can start in
+this chat with `create_experiment_setup`, or come from an existing setup prompt.
+Read `references/setup-api.md` for the MCP tools and HTTP fallback. For a
+codebase, work from its root and read the language reference before writing:
 
 - TypeScript: `references/typescript.md`
 - Python: `references/python.md`
 
-In the setup flow, also read `references/setup-api.md` for the Agnost API calls.
+## Chat setup
+
+Keep questions, calibration, review, and results in this conversation. Prefer
+Agnost MCP tools using the connected account; no setup API key is needed for
+those calls. Resolve the requested project with `list_projects` and repeat its
+`project_id` on every related call. Do not rely on a default project for writes
+when the user has not selected which project they mean. Read current evaluators,
+datasets, and experiments before creating replacements or retrying writes.
+
+The hosted MCP server cannot read a local repository or execute the customer's
+agent. A coding client's file and terminal tools can do that. With only MCP,
+use recorded conversations for online grading or explicitly labeled offline
+scoring of recorded outputs; do not claim a new agent execution. Do not invent
+answers, tool results, traces, expected outputs, or test records.
+
+For **online evals**:
+
+1. Read bounded conversations and their actual input/output using the analytics
+   and conversation tools. Infer candidate criteria from the request and evidence;
+   propose them here. Use `list_evaluation_models` for available judges, and
+   `draft_evaluator` / `improve_evaluator` to help author a check when useful.
+2. Settle the output type and passing rules in chat using a few examples the
+   person can mark fine or flag. For LLM judges, test the definition with
+   `test_evaluator`; stored quality reads do not execute a new judge.
+3. Validate all five scopes: user metadata, conversation metadata, event metadata,
+   success, and agent name. Set `live.filters`, sample rate, and daily limit;
+   use `count_matching_conversations` to explain the population before activation.
+   No filters means every conversation qualifies. Live conversations have no
+   expected output; don't use `{{expected_output}}` in a live judge.
+4. For Python, inspect exactly one selected conversation with
+   `test_evaluator(inspect_only=true, include_judge_inputs=true)` and review its
+   returned inputs and `snapshot_id`. Then test that snapshot with
+   `include_judge_inputs=true`, using the current Python function and
+   output settings. A changed snapshot must be inspected again. Preserve detailed
+   conversation permission checks and the backend's successful-test requirement
+   before enabling the definition.
+5. Show the definition, scope, sampling, limit, and any alert settings here.
+   Create or update the evaluator with the user's authorized settings; enabling
+   live grading spends evaluation quota. Backfill is separate: show its preview
+   and requested scope before submitting the execution request. Use live summary
+   and result reads to explain completion, quota, scores, reasons, and failures.
+
+For **offline experiments**, offer `guided`, `auto`, or `import` based on what
+the user brought. Reuse an existing dataset/evaluators or create a setup here.
+`generate_setup_examples` supplies calibration examples; save the person's
+answers with `update_experiment_setup`. Use checks and examples to draft rows
+from logs, imported fixtures, or real code flows. Preserve source conversation
+and event IDs in metadata. Treat production replies as evidence, not as correct
+expected outputs; propose expected behavior and ask only about uncertain policy.
+Review generated criteria and rows here before running. After building, inspect
+the evaluator definitions here and mark setup `ready` through the setup tool.
+No dashboard visit is needed for any of these review steps.
 
 ## Ask first
 
-Ask only for what the repo can't tell you:
+Ask only for what the logs, configuration, and repo can't tell you:
 
-- Which agent to evaluate, if the repo has more than one.
-- Without a setup: one or two rows from the experiment's dataset in Agnost, if
-  it exists: each row's input and any metadata. They fix the shape the adapter
-  must accept. Without them, you propose the shape in step 2.
-- Whether adding a dev dependency is allowed.
+- Which project and agent to evaluate, if ambiguous.
+- Missing policy, acceptable/unacceptable examples, scoring, or passing criteria.
+- Online scope, sampling, limits, or offline dataset choices not already specified.
+- Whether adding a dev dependency is allowed, when code changes need one.
 - Which credentials and accounts the agent may use while evaluating (see
-  "Side effects").
+  "Side effects"). Honor setup and run authorization already given in this chat.
 
-Without a setup, don't ask for the Agnost API key or the experiment ID
-until the hand-off: the local check needs neither. If the user has no
-experiment yet, they create one in the Agnost dashboard, with a dataset and the
-evaluators that score answers; the adapter can be built and checked before it
-exists.
+Discover existing dataset rows through MCP rather than asking the user to copy
+them. Without MCP, use the HTTP fallback in `references/setup-api.md`. A key can
+create datasets, evaluators, and a direct experiment; new guided setup and
+calibration generation require a signed-in account through MCP.
+Without a setup, don't ask for the Agnost API key or the experiment ID until a
+remote operation needs them: the local check needs neither.
 
-With a setup prompt, the experiment ID is in the prompt and step 0 needs the
-project's API key in `AGNOST_API_KEY`. The prompt may include an
-`export AGNOST_API_KEY=...` line with a key scoped to evals: run it in your
-shell for this session. Otherwise, if the variable isn't set, ask the user to
-set it in your shell or a gitignored `.env` (in Agnost: Settings → API keys).
-Use the key only through that variable; never write it into code, a file you
-create, or anything committed, and don't repeat it back in your messages.
+MCP start/report orchestration uses OAuth and needs no Agnost API key, even
+when the client runs the adapter locally. For the standalone SDK remote runner,
+use an existing project key with only `evals_run` scope in `AGNOST_API_KEY`. Setup via HTTP instead needs `evals_read` and
+`evals_write`; keep that key separate from the agent runner. If a needed key
+is missing, ask the user to set it through the client's secure environment or
+a gitignored `.env`, not paste it into chat. Never print a key, commit it, or
+put its value in a command. MCP OAuth credentials stay in the MCP connection;
+do not extract or forward them to the customer's agent.
 
 ## Workflow
 
 Copy this checklist and track progress:
 
 ```text
-- [ ] 0. Read the experiment's setup (setup prompt only)
+- [ ] 0. Read or create the experiment setup
 - [ ] 1. Find the agent's entry point
 - [ ] 2. Settle the row input shape
 - [ ] 3. Install agnost-evals
 - [ ] 4. Write the adapter and the experiment script
 - [ ] 5. Write the rows file
 - [ ] 6. Run the rows file until every row answers
-- [ ] 7. Upload the test cases (setup prompt only)
-- [ ] 8. Build the evaluators (setup prompt only)
-- [ ] 9. Hand over the experiment command
+- [ ] 7. Upload the test cases (setup work)
+- [ ] 8. Build the evaluators (setup work)
+- [ ] 9. Run and review the experiment
 ```
 
 ### 0. Read the experiment's setup
 
-Only when the prompt names an experiment to set up. Read the experiment with
-`GET /experiments/<id>` (`references/setup-api.md`) and keep its `dataset_id`
-and its `setup`:
+Read an existing experiment with `get_experiment` (`GET /experiments/<id>`
+for the HTTP fallback). If none exists, use `create_experiment_setup` with the
+chosen mode and checks. Keep its `dataset_id` and its `setup`:
 
 - `mode`: `guided` (the person wrote the checks and answered examples),
   `auto` (you propose the checks), or `import` (you bring in their existing
@@ -92,7 +139,7 @@ and its `setup`:
 
 Also read what the person brought:
 
-- Test cases: list the dataset's rows (`GET /datasets/<dataset_id>/rows`).
+- Test cases: use `get_dataset_rows` (`GET /datasets/<dataset_id>/rows`).
   Rows whose `metadata.source` isn't `check:…`, `flow:…` or `import:…` are the
   person's own: an uploaded file, a dataset they picked, or production
   conversations. Keep them as they are; the adapter is written for them.
@@ -102,9 +149,9 @@ Also read what the person brought:
   straight to review.
 
 If `setup` is `null`, the experiment was made without the setup flow: skip
-steps 0, 7, and 8, and follow the rest as written. If `setup.status` is
-`building`, `preview`, or `ready`, setup already reached Agnost: tell the user,
-and ask before uploading more test cases or building again.
+steps 0, 7, and 8 unless the user requested new setup work. If `setup.status`
+is `building`, poll it instead of starting another build. For `preview` or
+`ready`, resume review or execution; ask before uploading more test cases or building again.
 
 ### 1. Find the agent's entry point
 
@@ -256,8 +303,8 @@ theirs is aimed at. Otherwise, what goes in depends on the mode:
 - **`auto`**: first propose 3 checks from the code: what this agent must never
   get wrong, given its tools, prompts, and policies, such as acting outside a
   policy, revealing another customer's data, or claiming an action no tool
-  took. One plain sentence each, at most 300 characters. Save them with
-  `PUT /experiments/<id>/setup` and use the check IDs it returns. Then write
+  took. One plain sentence each, at most 300 characters. Save them with `update_experiment_setup`
+  (`PUT /experiments/<id>/setup` in the HTTP fallback) and use the check IDs it returns. Then write
   the rows as in `guided`.
 - **`import`**: look for the evals the repo already has: promptfoo configs,
   DeepEval tests, Braintrust or LangSmith dataset exports, pytest eval files,
@@ -265,7 +312,7 @@ theirs is aimed at. Otherwise, what goes in depends on the mode:
   adapter's shape, with its reference answer as `expected_output`, or an "A
   good answer…" phrase from its assertions. Turn their assertions, metrics, and
   graders into at most 10 plain-words checks and save them with
-  `PUT /experiments/<id>/setup`. Skip what doesn't fit, such as cases the
+  `update_experiment_setup` (`PUT /experiments/<id>/setup`). Skip what doesn't fit, such as cases the
   adapter's input can't express, or latency and cost limits a judge can't read
   from an answer. Tell the user what you imported, from where, and what you
   skipped. If there's nothing to import, say so and continue as `auto`.
@@ -301,8 +348,8 @@ aimed at a check are meant to tempt the agent.
 
 ### 7. Upload the test cases
 
-Setup prompt only. Once every row answers, add each row to the experiment's
-dataset with `POST /datasets/<dataset_id>/rows`, one call per row, with its
+For setup work, once every row answers, use `create_dataset_row`
+(`POST /datasets/<dataset_id>/rows` in the HTTP fallback), one call per row, with its
 `description`, `input`, `expected_output`, and `metadata`, and without the
 local `id`: Agnost assigns its own and rejects unknown fields. If the dataset
 already has rows, such as from an earlier attempt, don't add the same case
@@ -310,55 +357,69 @@ twice.
 
 ### 8. Build the evaluators
 
-Setup prompt only. Once the test cases are in the dataset, call
-`POST /experiments/<id>/setup/build` with the tool names from step 1, the
-experiment script's language, and the command that starts it (no arguments), as
+Once the test cases are in the dataset, call `build_experiment_setup` with the
+agent's tool names, script language, and command without arguments. For the
+HTTP fallback this is `POST /experiments/<id>/setup/build`, for example
 `{"tools": [...], "language": "python", "command": "python -m evals.experiment"}`
 (or `"typescript"` and `"npx tsx evals/experiment.ts"`), with no `tools` when
-the agent has none. The dashboard shows that command in "Try it now". With no checks
-and only reused evaluators, it answers 202 with the setup already in
-`preview`: nothing is built. Otherwise Agnost answers
-202 and, in the background, builds one LLM-judge evaluator per check from the
-check, the person's answers, and the test cases; a 409 means a build is
-already running. Don't wait for it, and don't start a run: the person reviews
-the evaluators in the dashboard, where a failed build shows its reason and can
-be retried. If the call itself fails, tell the user what Agnost said.
+the agent has none. A 202 starts a background build; a 409 can mean it is
+already building, so inspect the error and current setup rather than retrying
+blindly. Reused evaluators with no checks move straight to `preview`.
 
-### 9. Hand over the experiment command
+Poll `get_experiment` while `setup.status` is `building`, at a modest interval.
+`failed` is not completion: report `setup.error`, correct the cause, and retry
+only within the user's request. In `preview`, read the created evaluators and
+rows and show their criteria, output rules, and examples in this conversation.
+Apply requested changes with the evaluator and dataset tools; save setup as
+`ready` with `update_experiment_setup`. A build acceptance is not a finished
+experiment. `judge_setup_examples(experiment_id, evaluator_id)` refreshes calibration for
+one built check after evaluator edits.
 
-Give the user the command for the real run, from the reference. For example:
+### 9. Run and review the experiment
 
-```bash
-export AGNOST_API_KEY=agnost_...   # the project's API key from the Agnost dashboard
-npx tsx evals/experiment.ts --experiment-id <experiment-id>
-```
+When the user has authorized a run and its side effects are settled, execute
+it in this chat using the appropriate path:
 
-With a setup, don't run it. Tell the user to open the experiment in the
-Agnost dashboard, review the evaluators and test cases, and change anything
-there in plain words; then they run this command themselves in its "Try it
-now" step, and that run becomes the baseline later runs are compared with.
-Also tell them how many test cases you uploaded, such as
-`12 test cases: 6 for checks, 6 from flows`, or that you used their own,
-which checks you proposed or imported, and what you skipped.
+- **MCP OAuth orchestration:** call `start_experiment`, then run the real
+  checked adapter locally on the returned rows and submit its actual outputs
+  with `report_experiment_response`. This needs no Agnost API key; the agent
+  still needs its own model/tool credentials. Reuse the SDK's local
+  `--rows-file` mode for timeouts and response capture: put only `id`, `input`,
+  and `metadata` in a temporary rows file, keeping `expected_output` and grading
+  notes out. Preserve the returned UUIDs. Print the full local results as the
+  language reference shows; match `rowId` (TypeScript) or `row_id` (Python) to
+  the original returned row ID. Report each result's observed `message`,
+  `trace`, and `error`, including timed-out or failed rows. This local mode
+  does not start another remote run. Poll the original run through MCP.
+- **Standalone SDK remote runner:** alternatively run the checked script with
+  a separate `evals_run` key from the secure environment, for example
+  `npx tsx evals/experiment.ts --experiment-id <experiment-id>`. The SDK starts
+  the run, fetches rows, executes the adapter, and reports outputs. Do not call
+  `start_experiment` first or use this path after MCP orchestration: it creates
+  a second run. This path is useful for existing SDK integrations and CI.
+- **Scoring recorded outputs:** explicitly label it as recorded-output scoring,
+  not a new agent execution. Call `start_experiment` with a descriptive name
+  and metadata, match its returned row IDs to the inspected source evidence,
+  and submit each observed answer/trace or real error with
+  `report_experiment_response`. Never submit expected answers as agent outputs.
+- **No execution access:** finish configuration and explain the exact missing
+  runner access. Provide the command for a person or CI to run, but do not
+  claim that execution completed. The hosted MCP itself runs no local command.
 
-Without a setup, run it yourself only when the user asks and provides the key
-and the experiment ID.
+Read `get_experiment_run` until the recorded run reaches a terminal state,
+using returned run IDs and modest polling. Inspect execution errors separately
+from low scores, pending rows, and pass/fail/inconclusive verdicts. Report scores,
+reasons, row failures, and unresolved coverage here; a failed verdict exits `3`
+in the SDK. An inconclusive verdict or scoring wait timeout exits `4`.
+After the first completed graded run, save its `baseline_run_id` with
+`update_experiment_setup` when it is the baseline the user chose. Regrading
+stored answers with `regrade_experiment_run` does not rerun the customer's agent.
 
-Each command starts a new run in Agnost: the rows come from the experiment's
-dataset, each answer and trace is reported as soon as its row finishes, and
-Agnost scores them with the experiment's evaluators. The command waits up to
-10 minutes for the scores and prints them; they also appear in the Agnost
-dashboard. Scores change the exit code only when the experiment has a pass
-threshold or an evaluator has a minimum: a failed verdict exits `3`, and an
-inconclusive verdict, or scoring that didn't finish in time, exits `4`.
-
-The API key and the experiment must come from the same Agnost project. When
-the user works with an Agnost environment other than the default, set
-`AGNOST_ENDPOINT` to its API URL; otherwise its keys and experiments fail with
-401 or 404.
-
-For CI, offer the reference's GitHub Actions job: the same command, with
-`AGNOST_API_KEY` from a secret. Add it only when the user wants it.
+The runner key and experiment must belong to the same project. For a different
+Agnost environment, set `AGNOST_ENDPOINT` to its API URL. Add the language
+reference's GitHub Actions job only when the user wants CI; use a secret for
+`AGNOST_API_KEY`. If execution was not requested, leave a ready setup and the
+reproducible command rather than starting a paid run.
 
 ## Side effects
 
@@ -372,20 +433,18 @@ run, check what the agent's tools do:
   spends model tokens on every row.
 - Each row's trace, including what its tools returned, is stored in Agnost and
   given to every LLM judge, and so are the test cases you upload. Tell the
-  user, and use test data rather than real customer records.
+  user. Use authorized logs for log-based evals and sandbox records for code
+  runs; keep secrets and unrelated customer data out of generated cases.
 
 ## Done when
 
-- `evals/` holds the experiment script with the adapter, and the rows file.
-- The rows-file run exits 0, every answer is what a user would see, and every
-  row's trace holds the agent's whole run.
-- Without a setup: the user has the `--experiment-id` command, knows it needs
-  `AGNOST_API_KEY`, and knows the dataset's row inputs must match the shape the
-  adapter accepts.
-- With a setup: the test cases are in the experiment's dataset, the build
-  call was accepted, you started no run in Agnost, and the user knows to
-  review the evaluators and test cases in the dashboard, has the
-  `--experiment-id` command to run in its "Try it now" step, and knows which
-  checks you proposed or imported and what you skipped.
-- The user knows what you found about the agent's side effects and about rows
-  that refer to records the agent can't see, and any app code you changed.
+- The requested online evaluator or offline setup is saved in the selected
+  project, and its criteria, scope, and examples have been reviewed in chat.
+- For codebase execution, `evals/` holds the adapter and rows file, the local
+  rows-file check succeeds, and its answers and full traces were inspected.
+- For an authorized run, its actual terminal status, scores, reasons, and
+  failing rows are reported; its chosen baseline is saved when applicable.
+- For online grading, activation/backfill state and any quota or access limits
+  are reported. Missing evidence or permissions are never a pass.
+- Any missing runner access, unrequested execution, skipped cases, side effects,
+  unavailable test records, or app code changes are stated explicitly.

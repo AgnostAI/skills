@@ -45,16 +45,16 @@ test("SKILL.md routes to a reference for each language and for the setup API", (
   assert.deepEqual(readdirSync(join(dir, "references")).sort(), ["python.md", "setup-api.md", "typescript.md"]);
 });
 
-test("the adapter is checked on a rows file before the experiment command is handed over", () => {
+test("the adapter is checked locally before upload and the scored experiment", () => {
   const rowsFile = skill.indexOf("### 6. Run the rows file until every row answers");
   const upload = skill.indexOf("### 7. Upload the test cases");
   const build = skill.indexOf("### 8. Build the evaluators");
-  const handOver = skill.indexOf("### 9. Hand over the experiment command");
+  const handOver = skill.indexOf("### 9. Run and review the experiment");
   assert.ok(rowsFile > 0 && upload > rowsFile, "the rows-file check must come before the upload");
-  assert.ok(build > upload && handOver > build, "the build must follow the upload and precede the hand-off");
+  assert.ok(build > upload && handOver > build, "the build must follow the upload and precede the run");
   assert.match(section(skill, "### 6. Run the rows file until every row answers"), /sends nothing to Agnost/);
-  assert.match(section(skill, "## Ask first"), /Without a setup, don't ask for the Agnost API key or the experiment ID\s+until the hand-off/);
-  assert.match(section(skill, "### 9. Hand over the experiment command"), /run it yourself only when the user asks/);
+  assert.match(section(skill, "## Ask first"), /Ask only for what the logs, configuration, and repo can.t tell you/);
+  assert.match(section(skill, "### 9. Run and review the experiment"), /When the user has authorized a run/);
 });
 
 test("the adapter rules keep rows isolated, honest, and cancellable", () => {
@@ -120,7 +120,7 @@ test("exit codes and the meaning of 0 match the package", () => {
     assert.match(table, /\| `3` \| The run's verdict failed \|/);
     assert.match(table, /\| `4` \| The run's verdict is inconclusive, or scoring didn't finish before the SDK stopped waiting \|/);
   }
-  assert.match(section(skill, "### 9. Hand over the experiment command"), /a failed verdict exits `3`/);
+  assert.match(section(skill, "### 9. Run and review the experiment"), /a failed verdict exits `3`/);
   assert.match(skill, /Exit code 0 means every row\s+produced an answer, not that the answers are good/);
 });
 
@@ -160,26 +160,49 @@ test("setup test cases are aimed at the checks, carry their source, and are chec
   assert.match(upload, /without the\s+local `id`/);
 });
 
-test("setup builds the evaluators from the test cases and leaves the first run to the person", () => {
+test("setup builds, reviews, and runs in chat without a dashboard handoff", () => {
   const build = section(skill, "### 8. Build the evaluators");
-  assert.match(build, /POST \/experiments\/<id>\/setup\/build/);
-  assert.match(build, /\{"tools": \[\.\.\.\], "language": "python", "command": "python -m evals\.experiment"\}/);
-  assert.match(build, /"typescript".*"npx tsx evals\/experiment\.ts"/);
-  assert.match(build, /no `tools` when\s+the agent has none/);
-  assert.match(build, /202/);
-  assert.match(build, /409/);
-  assert.match(build, /don't start a run/);
-  assert.match(section(skill, "### 1. Find the agent's entry point"), /names of the agent's tools/);
-  const handOver = section(skill, "### 9. Hand over the experiment command");
-  assert.match(handOver, /With a setup, don't run it/);
-  assert.match(handOver, /review the evaluators and test cases/);
-  assert.match(handOver, /"Try it\s+now"/);
-  const done = section(skill, "## Done when");
-  assert.match(done, /you started no run in Agnost/);
-  assert.match(done, /"Try it now"/);
-  for (const text of [skill, setupApi]) assert.doesNotMatch(text, /--no-wait/, "setup starts no run, so it never needs --no-wait");
-  assert.match(setupApi, /"tools":\[/);
-  assert.match(setupApi, /`setup\.error`/);
+  assert.match(build, /get_experiment/);
+  assert.match(build, /building/);
+  assert.match(build, /preview/);
+  assert.match(build, /failed/);
+  assert.match(build, /setup.error/);
+  assert.match(build, /in this conversation/);
+  assert.match(build, /ready/);
+  const run = section(skill, "### 9. Run and review the experiment");
+  assert.match(run, /recorded outputs/);
+  assert.match(run, /new agent execution/);
+  assert.match(run, /baseline_run_id/);
+  assert.match(run, /get_experiment_run/);
+  assert.doesNotMatch(skill, /You don't run the experiment|With a setup, don't run it|you started no run in Agnost|person reviews the evaluators in the dashboard/);
+  assert.match(setupApi, /MCP/);
+  assert.match(setupApi, /fallback/i);
+});
+
+test("chat setup covers online scope, Python activation, and honest execution boundaries", () => {
+  const chat = section(skill, "## Chat setup");
+  for (const term of ["user metadata", "conversation metadata", "event metadata", "success", "agent name", "sample", "daily"]) assert.ok(chat.includes(term), `missing online scope: ${term}`);
+  assert.match(chat, /snapshot/);
+  assert.match(chat, /current Python/);
+  assert.match(chat, /cannot read a local repository or execute/);
+  assert.match(chat, /expected outputs/);
+  assert.match(chat, /production replies/);
+  assert.match(chat, /fine.*flag/i);
+  assert.match(chat, /guided.*auto.*import/);
+  assert.match(skill, /evals_run/);
+  assert.doesNotMatch(skill, /export AGNOST_API_KEY=agnost_/);
+});
+
+test("new agent executions can use MCP OAuth without an Agnost runner key", () => {
+  const run = section(skill, "### 9. Run and review the experiment");
+  assert.match(run, /MCP OAuth orchestration/);
+  assert.match(run, /start_experiment/);
+  assert.match(run, /report_experiment_response/);
+  assert.match(run, /no Agnost API key/);
+  assert.match(run, /--rows-file/);
+  assert.match(run, /only `id`, `input`,\s+and `metadata`/);
+  assert.match(run, /expected_output/);
+  assert.match(run, /rowId.*row_id/);
 });
 
 test("the setup API reference matches the SDK's base URL and key header", () => {

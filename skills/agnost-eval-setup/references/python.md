@@ -256,28 +256,45 @@ minimum, and the SDK waited for scores. A rows-file run never has a verdict.
 name: Agnost experiment
 on:
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   experiment:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt agnost-evals
-      - run: python -m evals.experiment --experiment-id "$AGNOST_EXPERIMENT_ID"
+      - run: pip install -r requirements.txt 'agnost-evals>=0.1.1'
+      - uses: AgnostAI/skills/actions/eval@main # pin to a reviewed commit SHA
+        with:
+          api-key: ${{ secrets.AGNOST_API_KEY }}
+          experiment-id: ${{ vars.AGNOST_EXPERIMENT_ID }}
+          # pass-threshold: "0.8" # optional additional overall floor
+          command: python -m evals.experiment --experiment-id "$AGNOST_EXPERIMENT_ID"
         env:
-          AGNOST_API_KEY: ${{ secrets.AGNOST_API_KEY }}
-          AGNOST_EXPERIMENT_ID: ${{ vars.AGNOST_EXPERIMENT_ID }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }} # the agent's own keys
 ```
 
-Install dependencies the way the repo already does in CI. Every run creates a
-run in Agnost and spends model tokens on every row, so start with a manual
-trigger and add `pull_request` or a schedule once the user wants it. The job
-fails when a row fails to answer or the run can't finish. It prints the scores,
-and fails on them only when the experiment has a pass threshold or an evaluator
-has a minimum and the run's verdict isn't a pass.
+Install dependencies the way the repo already does in CI. Use `agnost-evals`
+0.1.1 or later and a GitHub-hosted Ubuntu runner (Bash and Node 20+). Every run
+creates a run in Agnost and spends model tokens on every row, so start with a
+manual trigger and add `pull_request` or a schedule once the user wants it.
+
+The action uploads responses through the SDK, waits for scores, writes a job
+summary, and exports `run-id`, `verdict`, and `score` (the lower overall bound).
+It fails when a row fails to answer or the run can't finish, including missing
+scores and `--no-wait`. Configure the experiment's pass threshold or an evaluator
+minimum in Agnost, or set `pass-threshold` from 0 to 1 in the workflow. An action
+threshold is an additional floor: it cannot relax the experiment's requirements.
+An inconclusive score never passes. Without any scoring policy the action fails.
+
+The dashboard's switch saves the CI preference; commit this workflow to actually
+install the PR check. Repository secrets are unavailable on fork PRs; run those
+only after review through an approved trusted workflow. Do not switch to
+`pull_request_target` to expose secrets to untrusted PR code.
 
 ## Troubleshooting
 

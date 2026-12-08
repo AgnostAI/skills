@@ -1,0 +1,42 @@
+name: Agnost offline eval
+description: Run your agent against an Agnost experiment and enforce its scoring policy in CI.
+inputs:
+  api-key:
+    description: Project API key, supplied from a GitHub secret.
+    required: true
+  experiment-id:
+    description: Agnost experiment UUID.
+    required: true
+  command:
+    description: Command that runs exactly one experiment with agnost-evals >=0.1.1 and waits for scores.
+    required: true
+  pass-threshold:
+    description: Optional additional overall score floor from 0 to 1. Existing experiment thresholds and evaluator minimums still apply.
+    required: false
+  working-directory:
+    description: Directory containing your agent and experiment script, relative to the workspace.
+    default: '.'
+outputs:
+  run-id:
+    description: The recorded Agnost run UUID.
+    value: ${{ steps.eval.outputs.run-id }}
+  verdict:
+    description: passed, failed, inconclusive, or error.
+    value: ${{ steps.eval.outputs.verdict }}
+  score:
+    description: Lower bound of the normalized overall score; empty if unavailable.
+    value: ${{ steps.eval.outputs.score }}
+runs:
+  using: composite
+  steps:
+    - name: Run and check Agnost experiment
+      id: eval
+      shell: bash
+      env:
+        AGNOST_ACTION_PATH: ${{ github.action_path }}
+        AGNOST_API_KEY: ${{ inputs.api-key }}
+        AGNOST_EXPERIMENT_ID: ${{ inputs.experiment-id }}
+        AGNOST_COMMAND: ${{ inputs.command }}
+        AGNOST_PASS_THRESHOLD: ${{ inputs.pass-threshold }}
+        AGNOST_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+      run: node "$AGNOST_ACTION_PATH/run.mjs"
