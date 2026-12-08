@@ -124,6 +124,16 @@ test("exit codes and the meaning of 0 match the package", () => {
   assert.match(skill, /Exit code 0 means every row\s+produced an answer, not that the answers are good/);
 });
 
+test("dashboard starts share adapter preparation and preserve prefilled resources", () => {
+  const setup = section(skill, "## Dashboard setup");
+  assert.match(setup, /same creation workflow/);
+  assert.match(setup, /saved evaluators/);
+  assert.match(setup, /existing dataset/);
+  assert.match(setup, /local adapter/);
+  assert.match(setup, /both checks and test cases/);
+  assert.match(setup, /leave setup in `preview`/);
+});
+
 test("a setup prompt reads the experiment's setup first, and no setup keeps the old flow", () => {
   const read = section(skill, "### 0. Read the experiment's setup");
   assert.match(read, /`setup` is `null`/);

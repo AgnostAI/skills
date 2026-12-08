@@ -105,6 +105,29 @@ a gitignored `.env`, not paste it into chat. Never print a key, commit it, or
 put its value in a command. MCP OAuth credentials stay in the MCP connection;
 do not extract or forward them to the customer's agent.
 
+## Dashboard setup
+
+All dashboard starts use the same creation workflow. Read the current setup,
+its saved evaluators, authored or template checks, and existing dataset rows;
+the entry label is not permission to replace resources. The Step 2 prompt
+always prepares or reuses and checks the local adapter, even when both dataset
+and evaluators already exist.
+
+Preserve existing rows regardless of their source metadata and keep linked
+evaluator definitions unchanged. Generate cases only for an empty dataset;
+when only saved evaluators are selected, use their criteria for those cases
+without creating replacement checks. Build only new setup checks. If nothing
+is configured, the coding-agent route must provide both checks and test cases
+from the real code before building.
+
+After the local rows-file check succeeds, send the tool names, language and
+actual entry command with the existing setup build call. Saved-only builds
+record that command and advance without AI generation. For a dashboard prompt,
+leave setup in `preview` for the person to review; report the verified command
+and any blockers, and do not mark it ready or start a remote run. Chat-led setup
+continues to use the review and execution instructions below. Inspect current
+status on retries: poll active builds and preserve completed resources.
+
 ## Workflow
 
 Copy this checklist and track progress:
@@ -140,9 +163,9 @@ chosen mode and checks. Keep its `dataset_id` and its `setup`:
 Also read what the person brought:
 
 - Test cases: use `get_dataset_rows` (`GET /datasets/<dataset_id>/rows`).
-  Rows whose `metadata.source` isn't `check:…`, `flow:…` or `import:…` are the
-  person's own: an uploaded file, a dataset they picked, or production
-  conversations. Keep them as they are; the adapter is written for them.
+  Existing rows may be uploaded, generated earlier, imported or taken from
+  conversations. Keep them as they are regardless of `metadata.source`;
+  the adapter is written for their input shape.
 - Evaluators: the experiment's `evaluators` may already list some of the
   project's evaluators, reused as they are. They need no check, and when there
   are no `checks` at all there is nothing to build: step 8 sends Agnost
@@ -292,8 +315,9 @@ Each row has a short local `id` and:
 
 When the person brought test cases (step 0), the rows file is a sample of
 theirs, about 5, used only to check the adapter; upload nothing in step 7
-except, in `guided` with checks, at most two rows per check that none of
-theirs is aimed at. Otherwise, what goes in depends on the mode:
+unless additional cases were explicitly requested. For an empty dataset with
+saved evaluators and no new checks, draft cases from those saved criteria
+without creating replacement checks. Otherwise, what goes in depends on the mode:
 
 - **`guided`**: about 12 rows. For each check, about two aimed at the line
   the person drew: one the agent should pass, and one that tempts the failure
@@ -414,6 +438,18 @@ in the SDK. An inconclusive verdict or scoring wait timeout exits `4`.
 After the first completed graded run, save its `baseline_run_id` with
 `update_experiment_setup` when it is the baseline the user chose. Regrading
 stored answers with `regrade_experiment_run` does not rerun the customer's agent.
+It retains the original expected outputs by default. If only the expectations
+changed, set `use_current_dataset=true`; Agnost requires the same row IDs and
+unchanged inputs, preserves the actual answers, and grades the revised references.
+For a quick calibration before a full run, call `test_evaluator` with 1–20
+`rows`, each containing `input`, `expected_output`, and an actual `agent_output`
+(including trace/history). It returns preview grades without saving them or
+executing the customer's agent. Do not combine rows with conversation selectors.
+
+Use numeric `metadata.order` for explicit case order, or `metadata.case_order`
+and `metadata.turn_index` for conversation cases; creation time and ID break ties.
+Saved setups allow check-description edits retaining every check ID. Such edits
+do not change the linked evaluator's source; update the evaluator separately.
 
 The runner key and experiment must belong to the same project. For a different
 Agnost environment, set `AGNOST_ENDPOINT` to its API URL. Add the language
