@@ -46,7 +46,7 @@ installs.
 From the target project root, an agent may call helpers by absolute path:
 
 ```bash
-node "$SKILL_DIR/scripts/detect.mjs" --dir . --strategy <auto|sdk|otel> --json
+node "$SKILL_DIR/scripts/detect.mjs" --dir . --project-id <project-id> --strategy <auto|sdk|otel> --json
 node "$SKILL_DIR/scripts/instrument.mjs" --dir . --framework <framework> --project-id <project-id> --mode <local|prod> --env-mode <file|shell|manual> --json
 node "$SKILL_DIR/scripts/send-demo.mjs" --project-id <project-id> --transport <ingest|otel> --mode <local|prod> --json
 node "$SKILL_DIR/scripts/report.mjs" --dir . --step <step> [--status failed --reason <code>]
@@ -65,6 +65,15 @@ framework, language, route, file count, and elapsed time. They never include
 error text, file paths, code, or env values. Each report waits at most two
 seconds and never changes a script's output or exit code. Set
 `AGNOST_TELEMETRY=0` or `DO_NOT_TRACK=1` to turn reporting off.
+
+Detection reports `started` before inspecting the project, then `detected` with
+status/reason. It finds unique nested apps (including source-only Python apps)
+and returns explicit candidates instead of choosing between several apps.
+Send checks report session/event/trace attempts and their HTTP/network outcomes;
+app-run and verification milestones remain distinct. Existing `step`, `status`,
+`reason`, `run_id`, framework/route and elapsed-time fields carry this evidence
+through the existing setup-events endpoint. No ingestion/API changes are needed.
+Copying or reading alone is not execution; missing reports remain unknown.
 
 ## Supported Routes
 

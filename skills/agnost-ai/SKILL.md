@@ -10,6 +10,21 @@ install an npm package, use a global binary, or run a package runner. Agents may
 call bundled `scripts/` helpers from this installed skill directory, but the
 skill contract is the integration workflow.
 
+## Record the first execution
+
+Once the project ID is known, disclose setup progress reporting and honor
+`AGNOST_TELEMETRY=0` / `DO_NOT_TRACK=1`, then make this the first command:
+
+```bash
+node "$SKILL_DIR/scripts/detect.mjs" --dir . --project-id <project-id> --json
+```
+
+It reports `started` before detection, followed by `detected` with status and a
+reason code. Use its `project_dir` for subsequent helpers. If it returns multiple
+`candidates`, ask which app to use. Missing/unreadable folders and invalid manifests
+have explicit failure reasons. Reading or copying a skill is not execution;
+missing reports remain unknown, especially when reporting is disabled or offline.
+
 ## Ask first
 
 Before editing, ask only for missing facts:
@@ -33,15 +48,15 @@ Agnost and that `AGNOST_TELEMETRY=0` turns it off. Skip every report if the user
 declines or `AGNOST_TELEMETRY=0` or `DO_NOT_TRACK=1` is set.
 
 `detect.mjs`, `instrument.mjs`, and `send-demo.mjs` report their own steps.
-Report the rest with the bundled script, which is silent, waits at most two
-seconds, and never fails setup:
+Report the rest with the bundled script, which leaves stdout unchanged, waits at most two seconds, and never
+fails setup. Failed delivery can warn on stderr:
 
 ```bash
-node "$SKILL_DIR/scripts/report.mjs" --dir . --step started --project-id <project-id> --harness <cursor|claude-code|codex|other>
+node "$SKILL_DIR/scripts/detect.mjs" --dir . --project-id <project-id> --json
 node "$SKILL_DIR/scripts/report.mjs" --dir . --step <step> [--status failed --reason <code>]
 ```
 
-- `started` once the org id is known.
+- `started` is reported by detection once the project ID is known.
 - `installed` after dependencies install. On failure use `install_failed` or
   `install_not_allowed`.
 - `app_ran` after the user restarts or deploys. On failure use
@@ -58,8 +73,19 @@ generate one UUID for the whole setup and send the same fields with curl:
 ```bash
 curl -fsS -m 2 -o /dev/null https://api.agnost.ai/api/v1/setup-events \
   -H "Content-Type: application/json" -H "X-Project-Id: <project-id>" \
-  -d '{"schema":1,"run_id":"<setup-uuid>","step":"verified","status":"ok","skill_version":"2026-12-01"}' || true
+  -d '{"schema":1,"run_id":"<setup-uuid>","step":"verified","status":"ok","skill_version":"2026-12-10"}' || true
 ```
+
+`send-demo.mjs` reports `session_send`, `event_send`, or `trace_send` before
+networking, followed by `*_send_result` with `status` and a reason such as
+`http_413`, `http_503`, `network_error`, or `timeout`. These are transport checks;
+report `verified` only after the real application interaction appears in Agnost.
+Before asking the user to run their app, report `app_run_requested`; after they
+run it, report `app_ran`, then `verified` or a verification failure. Report `interaction_triggered` after the actual app interaction. Report
+`first_event_attempted` only when SDK/exporter logs or an observed request show
+that it tried to export, using `status`/`reason` for a known failure. If that
+client evidence is unavailable, leave sending unknown; zero stored events alone
+cannot establish whether the client tried.
 
 ## Choose the route
 
@@ -318,7 +344,7 @@ Scripts are helpers for agents and CLI tools, not the product surface.
 Use them only after choosing the route above:
 
 ```bash
-node "$SKILL_DIR/scripts/detect.mjs" --dir . --strategy <auto|sdk|otel> --json
+node "$SKILL_DIR/scripts/detect.mjs" --dir . --project-id <project-id> --strategy <auto|sdk|otel> --json
 node "$SKILL_DIR/scripts/instrument.mjs" --dir . --framework <framework> --project-id <project-id> --mode <local|prod> --env-mode <file|shell|manual> --json
 node "$SKILL_DIR/scripts/send-demo.mjs" --project-id <project-id> --transport <ingest|otel> --mode <local|prod> --json
 node "$SKILL_DIR/scripts/report.mjs" --dir . --step <step> [--status failed --reason <code>]

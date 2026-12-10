@@ -3,26 +3,31 @@
 // to apply. Prints a JSON descriptor the runner uses to pick the instrumentation
 // path.
 //
-// Usage: node detect.mjs [--dir <path>] [--strategy auto|sdk|otel] [--json]
+// Usage: node detect.mjs [--dir <path>] [--project-id <uuid>] [--harness <slug>] [--strategy auto|sdk|otel] [--json]
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { reportStepSync, setupRouteFor } from "./lib/agnost.mjs";
+import { join, relative, resolve } from "node:path";
+import { linkSetupRun, reportStepSync, setupRouteFor } from "./lib/agnost.mjs";
 
 function arg(name, def) {
   const i = process.argv.indexOf(`--${name}`);
   const value = process.argv[i + 1];
   return i !== -1 && value && !value.startsWith("--") ? value : def;
 }
-const dir = arg("dir", process.cwd());
+const searchRoot = resolve(arg("dir", process.cwd()));
+let dir = searchRoot;
+const projectId = arg("project-id", arg("org-id", undefined));
 const strategy = arg("strategy", process.env.AGNOST_STRATEGY || "auto");
 const jsonOut = process.argv.includes("--json");
+reportStepSync({ step: "started", harness: arg("harness") }, { dir: searchRoot, projectId });
 if (!["auto", "sdk", "otel"].includes(strategy)) fail("--strategy must be auto, sdk, or otel", "invalid_args");
 
 function readJson(p) {
   try {
     return JSON.parse(readFileSync(p, "utf8"));
-  } catch {
-    return null;
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    if (error instanceof SyntaxError) fail("Invalid package.json; fix the manifest and retry.", "invalid_manifest");
+    throw error;
   }
 }
 function has(deps, ...names) {
@@ -31,13 +36,20 @@ function has(deps, ...names) {
 
 // Each framework maps to one instrumentation path.
 function classify() {
+  if (!hasProjectFiles(dir)) {
+    const candidates = discoverProjects(dir);
+    if (candidates.length > 1) {
+      fail("Multiple apps found; rerun with --dir <target> to choose one.", "ambiguous_project", candidates.map((path) => relative(searchRoot, path)));
+    }
+    if (candidates.length === 1) dir = candidates[0];
+  }
   const pkg = readJson(`${dir}/package.json`);
 
   // ── Node / TypeScript ──
   if (pkg) {
     const candidates = workspaceCandidates(dir);
     if (isWorkspaceRoot(pkg, dir) && candidates.length > 0) {
-      fail(`monorepo root detected; rerun with --dir <target>. candidates: ${candidates.join(", ")}`, "monorepo_root");
+      fail(`monorepo root detected; rerun with --dir <target>. candidates: ${candidates.join(", ")}`, "monorepo_root", candidates);
     }
     const deps = dependencyMap(pkg);
     const otelRoute = nodeOtelRoute(deps);
@@ -63,7 +75,7 @@ function classify() {
   }
 
   const py = pythonProject(dir);
-  if (py) {
+  if (py !== null) {
     const otelRoute = pythonOtelRoute(py);
     if (strategy === "otel") {
       if (otelRoute) return otelRoute;
@@ -86,12 +98,13 @@ function classify() {
     return rec("conversation-py", "python", "ingest", "Generic Python app via the `agnost` Conversation SDK");
   }
 
-  fail("no supported Node/TypeScript or Python project found", "no_project_found");
+  fail("No supported project found. Open the app folder or rerun with --dir <app-path>; supported inputs are package.json, Python manifests, or Python source files.", "no_project_found");
 }
 
 function rec(framework, language, transport, reason) {
   return {
     framework,
+    project_dir: dir,
     language,
     strategy,
     transport, // "ingest" (X-Project-Id HTTP) or "otel" (X-Agnost-Project-ID OTLP)
@@ -252,6 +265,7 @@ function pythonProject(root) {
     found = true;
     text += `\n${readFileSync(path, "utf8")}`;
   }
+  if (!found) found = readdirSync(root, { withFileTypes: true }).some((entry) => entry.isFile() && entry.name.endsWith(".py"));
   return found ? text.toLowerCase() : null;
 }
 
@@ -263,7 +277,43 @@ function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-const result = classify();
+// Stay inside the chosen tree, never follow symlinks or scan dependency/build
+// directories, and bound both depth and directory visits on large repositories.
+function hasProjectFiles(root) {
+  return existsSync(join(root, "package.json")) || pythonProject(root) !== null;
+}
+
+function discoverProjects(root) {
+  const ignored = new Set(["node_modules", "vendor", "venv", "env", "__pycache__", "dist", "build", "coverage", "target"]);
+  const pending = [{ path: root, depth: 0 }];
+  const found = [];
+  let visited = 0;
+  while (pending.length && visited++ < 200) {
+    const current = pending.shift();
+    let entries;
+    try { entries = readdirSync(current.path, { withFileTypes: true }); }
+    catch { fail("A project folder could not be read; rerun with --dir <app-path>.", "project_unreadable"); }
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (!entry.isDirectory() || entry.name.startsWith(".") || ignored.has(entry.name)) continue;
+      const child = join(current.path, entry.name);
+      if (hasProjectFiles(child)) found.push(child);
+      else if (current.depth < 2) pending.push({ path: child, depth: current.depth + 1 });
+    }
+  }
+  // An incomplete search cannot safely establish that a target is unique.
+  if (pending.length) fail("Project search limit reached; rerun with --dir <app-path>.", "search_limit");
+  return found;
+}
+
+let result;
+try { result = classify(); }
+catch (error) {
+  if (["ENOENT", "ENOTDIR", "EACCES", "EPERM"].includes(error.code)) {
+    fail("The target folder is missing or unreadable; rerun with --dir <app-path>.", "project_unreadable");
+  }
+  throw error;
+}
+linkSetupRun(searchRoot, dir);
 if (jsonOut) console.log(JSON.stringify(result));
 else {
   console.log(`framework:  ${result.framework}`);
@@ -277,11 +327,11 @@ reportStepSync({
   framework: result.framework,
   language: result.language,
   route: setupRouteFor(result.framework),
-}, { dir });
+}, { dir: searchRoot, projectId });
 
-function fail(message, reason = "other") {
-  if (jsonOut) console.log(JSON.stringify({ ok: false, error: message }));
-  else console.error(`error: ${message}`);
-  reportStepSync({ step: "detected", status: "failed", reason }, { dir });
+function fail(message, reason = "other", candidates = []) {
+  if (jsonOut) console.log(JSON.stringify({ ok: false, error: message, reason, candidates }));
+  else console.error(`error: ${message}${candidates.length ? ` Candidates: ${candidates.join(", ")}` : ""}`);
+  reportStepSync({ step: "detected", status: "failed", reason }, { dir: searchRoot, projectId });
   process.exit(1);
 }

@@ -16,7 +16,7 @@ const allowedFields = new Set([
   "framework", "language", "route", "files_changed", "elapsed_ms",
 ]);
 
-async function startStub({ respond = true } = {}) {
+async function startStub({ respond = true, rejectPath } = {}) {
   const requests = [];
   const sockets = new Set();
   const server = createServer((req, res) => {
@@ -24,7 +24,7 @@ async function startStub({ respond = true } = {}) {
     req.on("data", (chunk) => { body += chunk; });
     req.on("end", () => {
       requests.push({ path: req.url, projectId: req.headers["x-project-id"], body: JSON.parse(body) });
-      if (respond) res.writeHead(202, { "Content-Type": "application/json" }).end('{"status":"accepted"}');
+      if (respond) res.writeHead(req.url === rejectPath ? 413 : 202, { "Content-Type": "application/json" }).end('{"status":"accepted"}');
     });
   });
   server.on("connection", (socket) => {
@@ -69,10 +69,8 @@ test("scripts and report.mjs send identifier-only steps for one setup run", asyn
   const dir = projectDir({ name: "app", dependencies: { ai: "*" } });
   const env = telemetryEnv(stub.url);
   try {
-    const started = await runScript("report.mjs", ["--dir", dir, "--step", "started", "--project-id", projectId, "--harness", "cursor"], env);
-    assert.equal(started.code, 0);
-    assert.equal(started.stdout, "");
-    const detected = await runScript("detect.mjs", ["--dir", dir, "--json"], env);
+    const detected = await runScript("detect.mjs", ["--dir", dir, "--project-id", projectId, "--harness", "cursor", "--json"], env);
+    assert.equal(detected.code, 0);
     assert.equal(JSON.parse(detected.stdout).framework, "vercel-ai");
     const instrumented = await runScript("instrument.mjs", ["--dir", dir, "--framework", "vercel-ai", "--project-id", projectId, "--mode", "prod", "--json"], env);
     assert.equal(JSON.parse(instrumented.stdout).ok, true);
@@ -160,9 +158,47 @@ test("an unresponsive endpoint changes neither results nor exit codes", async ()
     const detected = await runScript("detect.mjs", ["--dir", dir, "--json"], env);
     assert.equal(detected.code, 0);
     assert.equal(JSON.parse(detected.stdout).framework, "vercel-ai");
-    assert.ok(Date.now() - startedAt < 4000, "detect.mjs waited too long");
+    assert.ok(Date.now() - startedAt < 6500, "two bounded detection reports waited too long");
   } finally {
     await stub.close();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+
+test("detection reports execution before its failure", async () => {
+  const stub = await startStub(); const dir = projectDir(null);
+  try {
+    const result = await runScript("detect.mjs", ["--dir", dir, "--project-id", projectId, "--json"], telemetryEnv(stub.url));
+    assert.equal(result.code, 1);
+    assert.deepEqual(stub.requests.map(({ body }) => body.step), ["started", "detected"]);
+    assert.equal(stub.requests[1].body.reason, "no_project_found");
+    assert.equal(stub.requests[0].body.run_id, stub.requests[1].body.run_id);
+  } finally { await stub.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("send checks report each attempted stage and its HTTP outcome", async () => {
+  const stub = await startStub({ rejectPath: "/api/v1/capture-session" });
+  try {
+    const result = await runScript("send-demo.mjs", ["--project-id", projectId, "--mode", "prod", "--json"], telemetryEnv(stub.url));
+    assert.equal(result.code, 1);
+    const reports = stub.requests.filter(({ path }) => path === "/api/v1/setup-events").map(({ body }) => body);
+    assert.deepEqual(reports.map(({ step }) => step), ["session_send", "session_send_result", "event_send", "event_send_result", "demo_sent"]);
+    assert.equal(reports[1].status, "failed");
+    assert.equal(reports[1].reason, "http_413");
+    assert.equal(reports[3].status, "ok");
+    assert.ok(reports.every((body) => Object.keys(body).every((key) => allowedFields.has(key))));
+  } finally { await stub.close(); }
+});
+
+test("a network failure reports the send stage even with no HTTP response", async () => {
+  const stub = await startStub();
+  try {
+    const result = await runScript("send-demo.mjs", ["--project-id", projectId, "--transport", "otel", "--mode", "prod", "--json"], telemetryEnv(stub.url, { AGNOST_OTEL_URL: "http://127.0.0.1:1" }));
+    assert.equal(result.code, 2);
+    const reports = stub.requests.map(({ body }) => body);
+    assert.equal(reports[0].step, "trace_send");
+    assert.equal(reports[1].step, "trace_send_result");
+    assert.equal(reports[1].reason, "network_error");
+  } finally { await stub.close(); }
 });

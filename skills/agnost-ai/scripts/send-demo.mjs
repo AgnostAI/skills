@@ -29,15 +29,31 @@ if (!projectId) {
 }
 
 const eps = endpointsFor(mode);
+const route = transport === "otel" ? "otel" : "sdk";
+
+// Report the attempt before networking so failures still identify the stage.
+async function reportSend(step, send) {
+  reportStepSync({ step, route }, { projectId });
+  try {
+    const result = await send();
+    reportStepSync({ step: `${step}_result`, route, status: result.ok ? "ok" : "failed",
+      reason: result.ok ? undefined : `http_${result.status}` }, { projectId });
+    return result;
+  } catch (error) {
+    reportStepSync({ step: `${step}_result`, route, status: "failed",
+      reason: ["TimeoutError", "AbortError"].includes(error.name) ? "timeout" : "network_error" }, { projectId });
+    throw error;
+  }
+}
 
 async function viaIngest() {
-  const s = await captureSession(eps.ingest, projectId, {
+  const s = await reportSend("session_send", () => captureSession(eps.ingest, projectId, {
     session_id: session,
     client_config: "agnost-ai-skill-setup-event",
     user_data: { user_id: "setup-user" },
     tools: ["agnost_setup_event"],
-  });
-  const e = await captureEvent(eps.ingest, projectId, {
+  }));
+  const e = await reportSend("event_send", () => captureEvent(eps.ingest, projectId, {
     session_id: session,
     primitive_type: "tool",
     primitive_name: "agnost_setup_event",
@@ -46,12 +62,12 @@ async function viaIngest() {
     args: JSON.stringify({ query: "hello agnost" }),
     result: JSON.stringify({ ok: true }),
     metadata: { source: "agnost-ai-skill", agent_name: agent },
-  });
+  }));
   return { transport: "ingest", endpoint: eps.ingest, session, captureSession: s, captureEvent: e };
 }
 
 async function viaOtel() {
-  const r = await sendOtlpTrace(eps.otel, projectId, {
+  const r = await reportSend("trace_send", () => sendOtlpTrace(eps.otel, projectId, {
     name: "ai.generateText",
     durationMs: 120,
     attributes: {
@@ -61,11 +77,13 @@ async function viaOtel() {
       "ai.response.text": "Hello from Agnost!",
       "gen_ai.response.model": "agnost-setup-event",
     },
-  });
+  }));
   return { transport: "otel", endpoint: eps.otel, session, otlp: r };
 }
 
-const result = transport === "otel" ? await viaOtel() : await viaIngest();
+let result;
+try { result = transport === "otel" ? await viaOtel() : await viaIngest(); }
+catch { fail("Delivery failed; see the reported send stage.", "network_error"); }
 const ok =
   transport === "otel"
     ? result.otlp.ok

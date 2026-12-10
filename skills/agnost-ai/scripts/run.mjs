@@ -18,7 +18,7 @@ function flag(name) {
   return process.argv.includes(`--${name}`);
 }
 
-const dir = resolve(arg("dir", process.cwd()));
+let dir = resolve(arg("dir", process.cwd()));
 const mode = flag("prod") || process.env.AGNOST_MODE === "prod" ? "prod" : "local";
 const projectId = arg("project-id", process.env.AGNOST_PROJECT_ID || process.env.AGNOST_ORG_ID || null);
 const jsonOut = flag("json");
@@ -29,7 +29,12 @@ try {
   const provisionArgs = [mode === "prod" ? "--prod" : "--local", "--dir", dir, "--json"];
   if (projectId) provisionArgs.push("--project-id", projectId);
 
-  const detected = scriptJson("detect.mjs", ["--dir", dir, "--strategy", strategy, "--json"]);
+  const detectArgs = ["--dir", dir, "--strategy", strategy, "--json"];
+  if (projectId) detectArgs.push("--project-id", projectId);
+  const detected = scriptJson("detect.mjs", detectArgs);
+  dir = detected.project_dir || dir;
+  const provisionDir = provisionArgs.indexOf("--dir");
+  provisionArgs[provisionDir + 1] = dir;
   const identity = scriptJson("provision.mjs", provisionArgs);
   const instrumented = scriptJson("instrument.mjs", [
     "--dir", dir,

@@ -65,7 +65,7 @@ export function isUuid(s) {
 // Only identifiers leave the machine: step, status, reason code, framework,
 // route, counts, and timings. Never send error text, paths, or source code.
 // Bump SKILL_VERSION when the setup flow or step names change.
-export const SKILL_VERSION = "2026-12-01";
+export const SKILL_VERSION = "2026-12-10";
 const SETUP_SLUG = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 const SETUP_ROUTES = new Set(["otel", "sdk", "mcp", "webhook"]);
 const SETUP_RUN_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -122,8 +122,10 @@ function saveSetupRun(dir, run) {
 
 export function buildSetupEvent(fields, { dir = process.cwd(), projectId } = {}) {
   if (!SETUP_SLUG.test(fields.step || "")) return null;
-  const run = loadSetupRun(dir, fields.step === "started");
-  run.projectId = [projectId, run.projectId, resolveProjectId({ dir })].find(isUuid);
+  const previous = loadSetupRun(dir, false);
+  const target = [projectId, resolveProjectId({ dir }), previous.projectId].find(isUuid);
+  const run = loadSetupRun(dir, fields.step === "started" || Boolean(previous.projectId && previous.projectId !== target));
+  run.projectId = target;
   if (SETUP_SLUG.test(fields.harness || "")) run.harness = fields.harness;
   saveSetupRun(dir, run);
   if (!run.projectId) return null;
@@ -148,6 +150,11 @@ export function buildSetupEvent(fields, { dir = process.cwd(), projectId } = {})
   return { projectId: run.projectId, body };
 }
 
+// Keep one existing setup run when discovery selects a nested app.
+export function linkSetupRun(from, to) {
+  if (!telemetryDisabled() && resolve(from) !== resolve(to)) saveSetupRun(to, loadSetupRun(from, false));
+}
+
 export async function sendSetupEvent({ projectId, body }) {
   try {
     const res = await fetch(`${ENDPOINTS.prod.ingest}/api/v1/setup-events`, {
@@ -156,9 +163,9 @@ export async function sendSetupEvent({ projectId, body }) {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(2000),
     });
-    return { sent: res.ok, status: res.status };
-  } catch {
-    return { sent: false };
+    return { sent: res.ok, status: res.status, ...(res.ok ? {} : { reason: `http_${res.status}` }) };
+  } catch (error) {
+    return { sent: false, reason: error.name === "TimeoutError" ? "timeout" : "network_error" };
   }
 }
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // report.mjs — record one setup step with Agnost so failed setups can be fixed.
 // Sends identifiers only (step, status, reason code, framework, route, counts).
-// Silent, capped at 2s, and always exits 0 so setup never depends on it.
+// Stdout unchanged, capped at 2s, and always exits 0; failed delivery warns on stderr.
 // Disabled by AGNOST_TELEMETRY=0 or DO_NOT_TRACK=1.
 //
 // Usage: node report.mjs --step <slug> [--status ok|failed] [--reason <slug>]
@@ -28,7 +28,8 @@ if (!telemetryDisabled()) {
     route: arg("route"),
     files_changed: arg("files-changed"),
   }, { dir: arg("dir", process.cwd()), projectId: arg("project-id") });
-  result = event ? await sendSetupEvent(event) : { sent: false };
+  result = event ? await sendSetupEvent(event) : { sent: false, reason: "missing_project_id" };
+  if (!result.sent) console.error(`Agnost setup tracking unconfirmed: ${result.reason || "delivery_failed"}.`);
 }
 
 if (process.argv.includes("--json")) console.log(JSON.stringify(result));

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -238,3 +238,32 @@ for (const testCase of liveKitCases) {
 }
 
 console.log(`PASS: ${cases.length + pythonCases.length + liveKitCases.length + 2} detect-routing cases`);
+
+// A root with no manifest must discover real apps without choosing an ambiguous target.
+for (const fixture of [
+  { name: "nested Python", files: { "backend/requirements.txt": "openai\n" }, framework: "openai-py", target: "backend" },
+  { name: "nested TypeScript", files: { "services/api/package.json": '{"dependencies":{"ai":"*"}}' }, framework: "vercel-ai", target: "services/api" },
+  { name: "source-only Python", files: { "app.py": "print('hello')" }, framework: "conversation-py", target: "." },
+  { name: "multiple apps", files: { "api/requirements.txt": "openai", "web/package.json": "{}" }, reason: "ambiguous_project" },
+  { name: "ignored dependencies", files: { "node_modules/example/package.json": "{}", ".venv/pkg/requirements.txt": "openai" }, reason: "no_project_found" },
+]) {
+  const dir = mkdtempSync(join(tmpdir(), "agnost-discovery-"));
+  try {
+    for (const [path, content] of Object.entries(fixture.files)) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), content);
+    }
+    let stdout;
+    try { stdout = execFileSync(process.execPath, [detectScript, "--dir", dir, "--json"], { encoding: "utf8" }); }
+    catch (error) { stdout = error.stdout; }
+    const result = JSON.parse(stdout);
+    if (fixture.reason) {
+      if (result.reason !== fixture.reason) throw new Error(`${fixture.name}: expected ${fixture.reason}, got ${stdout}`);
+      if (fixture.reason === "ambiguous_project" && result.candidates.length !== 2) throw new Error("missing candidate directories");
+    } else {
+      if (result.framework !== fixture.framework || result.project_dir !== resolve(dir, fixture.target)) {
+        throw new Error(`${fixture.name}: wrong detection ${stdout}`);
+      }
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
