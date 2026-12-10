@@ -374,3 +374,16 @@ found:
 2. Fix only the proven gap.
 3. Ask the user to restart/deploy again and repeat the same real interaction.
 4. Re-check the Agnost dashboard result before claiming success.
+
+## Optional: connect Agnost MCP
+
+After verifying the integration, if Agnost MCP is not already connected, ask:
+
+> Would you like to connect Agnost MCP to your coding agent? It lets you set up
+> online and offline evaluations, experiments, datasets, and patterns, and access
+> Agnost analytics directly from your agent.
+
+If the user accepts, help them add `https://mcp.agnost.ai/mcp` using their
+client's supported MCP setup and guide them through OAuth authorization. Verify
+access to the intended Agnost project before saying the connection is ready.
+If they decline, finish the integration without connecting MCP; it is optional.
